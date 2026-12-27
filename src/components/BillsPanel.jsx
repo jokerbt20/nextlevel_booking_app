@@ -23,16 +23,17 @@ export const EXPENSE_CATEGORIES = [
   { key: 'loan', label: 'Loan', icon: 'bank', hue: tint.pink },
   { key: 'other', label: 'Other', icon: 'tag', hue: tint.lime },
 ]
-const categoryLabel = (key) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? 'Other'
+export const categoryLabel = (key) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? 'Other'
 
 /**
  * A month's bills, to act on rather than just read: tick one paid, tap one to
  * correct it, add one in a few taps, or bring in the standing list (rent, wages, …).
  *
  * Adding stays inside the panel instead of opening a second sheet, because the
- * panel itself often lives inside one.
+ * panel itself often lives inside one. On a page of its own, `onAdd` opens that sheet
+ * instead, `top` and `bottom` draw the month's totals and a new `refreshKey` reads the list again.
  */
-export default function BillsPanel({ year, month, onChanged, startAdding = false }) {
+export default function BillsPanel({ year, month, onChanged, startAdding = false, onAdd, top, bottom, refreshKey }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -60,6 +61,9 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
     setData(null)
     load()
   }, [year, month]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (data) load()
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function togglePaid(bill) {
     setBusyId(bill.id)
@@ -118,6 +122,7 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
       {/* Opened to add something: the form is what they came for, so it goes first. */}
       {startAdding && form}
       <InlineError style={{ marginBottom: 12 }}>{error}</InlineError>
+      {data && top?.(data)}
 
       {bills.length === 0 && !isAdding && <p style={{ ...font.subhead, marginBottom: 12 }}>No bills entered for this month yet.</p>}
       {data && missing.length > 0 && (
@@ -175,8 +180,9 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
         </div>
       )}
 
+      {data && bottom?.(data)}
       {!startAdding && form}
-      {!isAdding && (
+      {!isAdding && !onAdd && (
         <Button variant="tinted" full onClick={() => setIsAdding(true)} style={{ marginTop: 12 }}>
           <Icon name="plus" size={18} strokeWidth={2.4} /> Add expense
         </Button>

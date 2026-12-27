@@ -33,7 +33,7 @@ Bookings
   > New booking        full screen, closes with a cross
 Staff     Crew | Hours | Pay | Days off
       ^ A person's month, Payslip         bottom sheets
-Reports   Money | Months | Parties | Stock | Products
+Reports   Money | Expenses | Months | Parties | Stock | Products
       ^ Month, A party's profit, Expenses, Stock entry         bottom sheets
 ```
 
@@ -117,7 +117,10 @@ Reports   Money | Months | Parties | Stock | Products
   what was not covered. Every bar has its numbers written under it.
 - A figure that is known to be too high (no food recorded, no bills entered) says so.
 - **Reports open on this month**, with this month's expenses and "Add expense" on the first screen.
-- **Expenses:** amount, type, save. The name is optional except for "Other". Usual bills already
+- Reports has six tabs on two rows of three, so none is hidden off the edge.
+- **Expenses** is its own tab, one month at a time: total, paid, still to pay, by type, the list.
+  Adding from it goes to the month on screen; adding from anywhere else goes to this month.
+- **Expense form:** amount, type, save. The name is optional except for "Other". Usual bills already
   in the month are not offered again. The form empties and stays, for several bills in a row.
 - **Send to the customer:** a picture or text, in Macedonian, same content as the web. The card
   has its own light colours because it leaves the app. Never costs, profit or staff.

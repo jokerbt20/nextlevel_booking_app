@@ -6,7 +6,7 @@ import { partiesWithShare, sum } from '../lib/allocation'
 import { toast } from '../lib/toast'
 import { confirmLeave } from '../lib/unsaved'
 import Header, { BarButton } from '../components/Header'
-import BillsPanel from '../components/BillsPanel'
+import BillsPanel, { categoryLabel } from '../components/BillsPanel'
 import StockSheet from '../components/StockSheet'
 import { stockChanged } from '../lib/lowStock'
 import Icon from '../components/Icon'
@@ -18,6 +18,7 @@ import { color, font, radius, size } from '../theme'
 
 const TABS = [
   { key: 'money', label: 'Money' },
+  { key: 'expenses', label: 'Expenses' },
   { key: 'months', label: 'Months' },
   { key: 'parties', label: 'Parties' },
   { key: 'stock', label: 'Stock' },
@@ -35,11 +36,14 @@ export default function ReportsScreen() {
   // changes the window being looked at. Stock is a snapshot and ignores it.
   const [period, setPeriod] = useState('month')
   const [stockFilter, setStockFilter] = useState('all')
-  const [isAddingBill, setIsAddingBill] = useState(false)
+  const now = new Date()
+  const thisMonth = { year: now.getFullYear(), month: now.getMonth() + 1 }
+  const [billMonth, setBillMonth] = useState(thisMonth) // the month open in Expenses
+  const [addingTo, setAddingTo] = useState(null) // { year, month } while adding expenses
   const [low, setLow] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
-  // What is running out, said up front on every tab but Stock itself.
+  // What is running out, said up front on every tab but Stock itself and Expenses.
   useEffect(() => {
     getStockReport()
       .then((r) => setLow((r?.products ?? []).filter((p) => p.isActive !== false && (p.quantityOnHand <= 0 || p.isLowStock))))
@@ -48,28 +52,26 @@ export default function ReportsScreen() {
   usePullRefresh(() => setRefreshKey((k) => k + 1))
   const moneyChanged = () => setRefreshKey((k) => k + 1)
 
-  const now = new Date()
-  const monthName = now.toLocaleDateString(undefined, { month: 'long' })
-
   return (
     <div>
       <Header
         title="Reports"
         right={
-          <BarButton label="Add expense" onClick={() => setIsAddingBill(true)}>
+          <BarButton label="Add expense" onClick={() => confirmLeave() && setAddingTo(tab === 'expenses' ? billMonth : thisMonth)}>
             <Icon name="plus" size={26} strokeWidth={2.2} />
           </BarButton>
         }
       />
       <div className="enter" style={styles.container}>
-        <Segmented options={TABS} value={tab} onChange={setTab} />
+        <Segmented options={TABS} columns={3} value={tab} onChange={(t) => confirmLeave() && setTab(t)} />
 
-        {low?.length > 0 && tab !== 'stock' && (
+        {low?.length > 0 && tab !== 'stock' && tab !== 'expenses' && (
           <button
             type="button"
             className="pressable"
             style={styles.low}
             onClick={() => {
+              if (!confirmLeave()) return
               setStockFilter('needs')
               setTab('stock')
             }}
@@ -85,10 +87,14 @@ export default function ReportsScreen() {
           </button>
         )}
 
-        {tab !== 'stock' && tab !== 'months' && <PeriodChips value={period} onChange={setPeriod} />}
+        {!['stock', 'months', 'expenses'].includes(tab) && <PeriodChips value={period} onChange={setPeriod} />}
 
         <div style={styles.stack}>
-          {tab === 'money' && <MoneyTab period={period} refreshKey={refreshKey} onAdd={() => setIsAddingBill(true)} />}
+          {tab === 'money' && <MoneyTab period={period} refreshKey={refreshKey} onAdd={() => setAddingTo(thisMonth)} onOpen={() => {
+            setBillMonth(thisMonth)
+            setTab('expenses')
+          }} />}
+          {tab === 'expenses' && <ExpensesTab shown={billMonth} setShown={setBillMonth} refreshKey={refreshKey} onAdd={() => confirmLeave() && setAddingTo(billMonth)} onChanged={moneyChanged} />}
           {tab === 'months' && <MonthsTab refreshKey={refreshKey} onChanged={moneyChanged} />}
           {tab === 'parties' && <PartiesTab period={period} refreshKey={refreshKey} />}
           {tab === 'stock' && (
@@ -106,13 +112,13 @@ export default function ReportsScreen() {
         </div>
       </div>
 
-      {isAddingBill && (
+      {addingTo && (
         <Sheet
-          title={`Expenses for ${monthName}`}
+          title={`Expenses for ${monthLabel(addingTo, thisMonth.year)}`}
           subtitle="Drinks and snacks go in under Stock, so they are not counted twice."
-          onClose={() => confirmLeave() && setIsAddingBill(false)}
+          onClose={() => confirmLeave() && setAddingTo(null)}
         >
-          <BillsPanel year={now.getFullYear()} month={now.getMonth() + 1} startAdding onChanged={moneyChanged} />
+          <BillsPanel year={addingTo.year} month={addingTo.month} startAdding onChanged={moneyChanged} />
         </Sheet>
       )}
     </div>
@@ -161,7 +167,7 @@ const businessFor = (period) => {
 
 /* ── Money ─────────────────────────────────────────────────────────────────── */
 
-function MoneyTab({ period, refreshKey, onAdd }) {
+function MoneyTab({ period, refreshKey, onAdd, onOpen }) {
   const { data, error, isLoading, reload } = useReport(() => businessFor(period), [period], refreshKey)
 
   if (isLoading) return <SkeletonList count={4} />
@@ -197,7 +203,7 @@ function MoneyTab({ period, refreshKey, onAdd }) {
         </p>
       </div>
 
-      <ThisMonth refreshKey={refreshKey} onAdd={onAdd} />
+      <ThisMonth refreshKey={refreshKey} onAdd={onAdd} onOpen={onOpen} />
 
       <Figures
         items={[
@@ -262,12 +268,11 @@ const oneDecimal = (n) =>
   n == null ? 'None' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 /** This month's bills in one line, with the way to add one always in reach. */
-function ThisMonth({ refreshKey, onAdd }) {
+function ThisMonth({ refreshKey, onAdd, onOpen }) {
   const now = new Date()
   const { data } = useReport(() => getMonthlyExpenses(now.getFullYear(), now.getMonth() + 1), [], refreshKey)
   const s = data?.summary
   const bills = data?.expenses ?? []
-  const short = s ? Math.max(0, s.fixedExpenses - s.grossProfitBooked) : 0
   return (
     <Section title={`${now.toLocaleDateString(undefined, { month: 'long' })} expenses`}>
       {data && (
@@ -286,15 +291,110 @@ function ThisMonth({ refreshKey, onAdd }) {
       )}
       {s?.fixedExpenses > 0 && (
         <p style={font.subhead}>
-          {short > 0
-            ? `${formatCurrency(short)} short, even with every booked party.`
-            : `Covered by this month’s parties, with ${formatCurrency(s.netProfitProjected)} expected to be left.`}
+          {coverText(s)}
         </p>
       )}
       <Button full onClick={onAdd}>
         <Icon name="plus" size={20} strokeWidth={2.4} /> Add expense
       </Button>
+      <Button full variant="ghost" size="small" onClick={onOpen}>
+        See all bills
+      </Button>
     </Section>
+  )
+}
+
+/** "December", or "December 2025" outside the current year. */
+const monthLabel = ({ year, month }, thisYear) =>
+  new Date(year, month - 1, 1).toLocaleDateString(undefined, { month: 'long', ...(year === thisYear ? {} : { year: 'numeric' }) })
+
+/** Whether the month's parties, the booked ones included, pay for its bills. */
+function coverText(s) {
+  const short = s.fixedExpenses - s.grossProfitBooked
+  if (short > 0) return `${formatCurrency(short)} short${s.eventsUpcoming > 0 ? ', even with every booked party' : ''}.`
+  return `Covered by the month’s parties, with ${formatCurrency(s.netProfitProjected)} ${s.eventsUpcoming > 0 ? 'expected to be ' : ''}left.`
+}
+
+/* ── Expenses ──────────────────────────────────────────────────────────────── */
+
+/** One month's rent, wages and bills on a page of their own: see, tick, correct, add. */
+function ExpensesTab({ shown, setShown, refreshKey, onAdd, onChanged }) {
+  const now = new Date()
+  const isNow = shown.year === now.getFullYear() && shown.month === now.getMonth() + 1
+  const go = (d) => confirmLeave() && setShown({ year: d.getFullYear(), month: d.getMonth() + 1 })
+  const step = (by) => go(new Date(shown.year, shown.month - 1 + by, 1))
+
+  return (
+    <>
+      <MonthBar
+        label={new Date(shown.year, shown.month - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+        hint={isNow ? null : 'Back to this month'}
+        labelDisabled={isNow}
+        onLabel={() => go(now)}
+        onPrev={() => step(-1)}
+        onNext={() => step(1)}
+        prevLabel="Month before"
+        nextLabel="Next month"
+      />
+      <BillsPanel
+        key={`${shown.year}-${shown.month}`}
+        year={shown.year}
+        month={shown.month}
+        refreshKey={refreshKey}
+        onAdd={onAdd}
+        onChanged={onChanged}
+        top={(data) => <ExpensesTop data={data} onAdd={onAdd} />}
+        bottom={(data) => <ExpenseTypes bills={data.expenses ?? []} />}
+      />
+    </>
+  )
+}
+
+function ExpensesTop({ data, onAdd }) {
+  const bills = data.expenses ?? []
+  const total = sum(bills, (b) => b.amount)
+  const unpaid = sum(bills.filter((b) => !b.isPaid), (b) => b.amount)
+  return (
+    <div style={{ ...styles.stack, marginBottom: 20 }}>
+      <Headline label="Total expenses" value={formatCurrency(total)}>
+        {total > 0 && data.summary ? coverText(data.summary) : null}
+      </Headline>
+      {total > 0 && (
+        <Figures
+          items={[
+            { label: 'Paid', value: formatCurrency(total - unpaid) },
+            { label: 'Still to pay', value: formatCurrency(unpaid), ink: unpaid > 0 ? color.warning : undefined },
+          ]}
+        />
+      )}
+      <Button full onClick={onAdd}>
+        <Icon name="plus" size={20} strokeWidth={2.4} /> Add expense
+      </Button>
+    </div>
+  )
+}
+
+/** What the month went on, largest first. */
+function ExpenseTypes({ bills }) {
+  const total = sum(bills, (b) => b.amount)
+  const types = [...new Set(bills.map((b) => b.category))]
+    .map((key) => ({ key, amount: sum(bills.filter((b) => b.category === key), (b) => b.amount) }))
+    .sort((a, b) => b.amount - a.amount)
+  if (types.length < 2) return null
+  return (
+    <div style={{ marginTop: 28 }}>
+    <Section title="By type">
+      {types.map((t) => (
+        <div key={t.key}>
+          <div style={styles.sliceHead}>
+            <span style={font.body}>{categoryLabel(t.key)}</span>
+            <span style={styles.sliceAmount}>{formatCurrency(t.amount)}</span>
+          </div>
+          <Bar pct={(t.amount / total) * 100} fill="var(--chart-bills)" />
+        </div>
+      ))}
+    </Section>
+    </div>
   )
 }
 

@@ -258,19 +258,25 @@ export function ChipScroller({ label, value, children }) {
   )
 }
 
-/** Two to five views of the same thing. */
-export function Segmented({ options, value, onChange, style }) {
+/** Two to five views of the same thing; more than that go on two rows with `columns`. */
+export function Segmented({ options, value, onChange, style, columns }) {
   const index = options.findIndex((o) => o.key === value)
+  const perRow = columns ?? options.length
   const row = useRef(null)
   // With large text on the phone, all labels shrink together rather than collide.
   useFit(row, size.callout, widestLabel, [options.map((o) => o.label).join()])
   return (
-    <div ref={row} role="tablist" style={{ ...styles.segmented, ...style }}>
+    <div ref={row} role="tablist" style={{ ...styles.segmented, ...(columns ? { display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, borderRadius: radius.lg } : {}), ...style }}>
       {index >= 0 && (
         <span
           className="thumb"
           aria-hidden="true"
-          style={{ ...styles.segmentThumb, width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+          style={{
+            ...styles.segmentThumb,
+            width: `calc((100% - 6px) / ${perRow})`,
+            transform: `translate(${(index % perRow) * 100}%, ${Math.floor(index / perRow) * 100}%)`,
+            ...(columns ? { bottom: 'auto', height: `calc((100% - 6px) / ${Math.ceil(options.length / columns)})` } : {}),
+          }}
         />
       )}
       {options.map((o) => {
