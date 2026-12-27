@@ -28,12 +28,13 @@ Bookings
   > Booking            slides in, back returns to the same place
       > Edit           full screen, closes with a cross
       > Drinks & snacks
-      ^ Order food, Crew, Reschedule      bottom sheets
+      > Invitation     full screen, closes with a cross
+      ^ Order food, Crew, Reschedule, Send to the customer, Real profit      bottom sheets
   > New booking        full screen, closes with a cross
 Staff     Crew | Hours | Pay | Days off
       ^ A person's month, Payslip         bottom sheets
-Reports   Money | Parties | Stock | Products
-      ^ Month, Bills, Stock entry         bottom sheets
+Reports   Money | Months | Parties | Stock | Products
+      ^ Month, A party's profit, Expenses, Stock entry         bottom sheets
 ```
 
 - A booking opens **over** the list. The list stays alive underneath, which is what keeps
@@ -108,6 +109,23 @@ Reports   Money | Parties | Stock | Products
   bulk action, and one with bonuses is only replaced from its own sheet, after a question.
 - **Staff > Crew** starts at today. Earlier parties fold away.
 - **Reports:** answer first, breakdown after. Empty months fold away.
+- **Real profit is the headline everywhere in Reports.** For a month it is money in, less party
+  costs, less rent, wages and bills. For a party the bills are an equal share of its own month,
+  parties still to come included. Same rule as the web (`src/lib/allocation.js`). "Profit
+  before bills" is the name of the smaller step before it.
+- One bar shows where the money went: grey party costs, purple bills, green what was kept, red
+  what was not covered. Every bar has its numbers written under it.
+- A figure that is known to be too high (no food recorded, no bills entered) says so.
+- **Reports open on this month**, with this month's expenses and "Add expense" on the first screen.
+- **Expenses:** amount, type, save. The name is optional except for "Other". Usual bills already
+  in the month are not offered again. The form empties and stays, for several bills in a row.
+- **Send to the customer:** a picture or text, in Macedonian, same content as the web. The card
+  has its own light colours because it leaves the app. Never costs, profit or staff.
+- **Invitations:** nothing is painted until asked, because each picture costs money. Every version
+  is kept until the screen closes, and leaving with an unsent one asks first. Sharing does not
+  mark it as sent; a person does. A confirmed PRO or EXPERT party without one says "No
+  invitation" in the list instead of "Ready", for admins only.
+- Shared pictures sit in the app's cache, one at a time, and are removed on sign-out.
 
 ### States
 - Loading shows a skeleton, empty says what to do, failure offers "Try again".
@@ -149,5 +167,5 @@ and the weekday and weekend slot times.
 
 ## Open proposals
 1. Move Settings out of the tab bar into a header button.
-2. On the web but not on the phone: closing days, support contacts, invitations, editing pay
+2. On the web but not on the phone: closing days, support contacts, editing pay
    rules and holidays, dated price lists.

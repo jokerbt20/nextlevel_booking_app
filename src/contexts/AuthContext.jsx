@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { refreshSession, setAuthTokens, setLogoutHandler, setTokensHandler } from '../api/client'
 import { getMe } from '../api/auth'
 import { clearSaved } from '../lib/offline'
+import { clearPictures } from '../lib/pictures'
 
 const Ctx = createContext(null)
 
@@ -88,6 +89,7 @@ export function AuthProvider({ children }) {
 
   function logout() {
     clearSaved()
+    clearPictures()
     setAuthTokens(null, null)
     sessionRef.current = null
     persist(null)

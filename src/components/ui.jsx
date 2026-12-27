@@ -258,7 +258,7 @@ export function ChipScroller({ label, value, children }) {
   )
 }
 
-/** Two to four views of the same thing. */
+/** Two to five views of the same thing. */
 export function Segmented({ options, value, onChange, style }) {
   const index = options.findIndex((o) => o.key === value)
   const row = useRef(null)

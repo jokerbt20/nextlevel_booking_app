@@ -13,9 +13,12 @@
     "@capacitor/app": "^8.1.1",
     "@capacitor/cli": "^8.3.4",
     "@capacitor/core": "^8.3.4",
+    "@capacitor/filesystem": "^8.1.7",
     "@capacitor/haptics": "^8.0.3",
     "@capacitor/push-notifications": "^8.1.1",
+    "@capacitor/share": "^8.0.4",
     "@fontsource-variable/inter": "^6.0.1",
+    "html-to-image": "^1.11.13",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

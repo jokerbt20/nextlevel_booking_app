@@ -44,6 +44,7 @@
   --offline: #33240f;
   --segment-thumb: #55555c;
   --chart-cost: #7c7c85;
+  --chart-bills: var(--brand-purple); /* rent, wages and bills */
   --chart-profit: #3ddc67;
   --track: rgba(120, 120, 128, 0.26);
   --scrim: rgba(0, 0, 0, 0.55);

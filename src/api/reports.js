@@ -7,6 +7,9 @@ import { apiRequest } from './client'
 export const getBusinessReport = (from, to) =>
   apiRequest('/admin/reports/business', { params: { from, to } })
 
+/** One party in full: what came in, every item it cost, and what it made. */
+export const getBookingProfit = (id) => apiRequest(`/bookings/${id}/profit`)
+
 /** Stock on hand and value for every product, with low/out-of-stock flags. */
 export const getStockReport = () => apiRequest('/admin/inventory/reports/stock')
 
@@ -33,6 +36,11 @@ export const generateMonthExpenses = (year, month) =>
 
 /** One bill: { year, month, name, category, amount, templateId?, isPaid? }. */
 export const addExpense = (body) => apiRequest('/admin/expenses', { method: 'POST', body })
+
+/** Changes a bill: any of { name, category, amount }. */
+export const updateExpense = (id, body) => apiRequest(`/admin/expenses/${id}`, { method: 'PATCH', body })
+
+export const deleteExpense = (id) => apiRequest(`/admin/expenses/${id}`, { method: 'DELETE' })
 
 /** Ticks a bill paid (today) or back to unpaid. */
 export const setExpensePaid = (id, isPaid) =>

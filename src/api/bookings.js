@@ -1,4 +1,4 @@
-import { apiRequest } from './client'
+import { apiRequest, requestPicture } from './client'
 
 export const getBookings = () => apiRequest('/admin/bookings')
 
@@ -40,3 +40,13 @@ export const setOrderComplete = (id, isOrderComplete) =>
  * only, no prices, so operators may use it too (Admin + Operator server-side).
  */
 export const getSupplierOrder = (id) => apiRequest(`/bookings/${id}/supplier-order`)
+
+// ─── Party invitations (Admin only) ──────────────────────────────────────────
+
+export const getInvitationStatus = (id) => apiRequest(`/admin/bookings/${id}/invitation/status`)
+
+/** Paints one invitation and returns it as a base64 JPEG. Each call costs money. */
+export const createInvitation = (id, fields) => requestPicture(`/admin/bookings/${id}/invitation`, fields)
+
+export const setInvitationSent = (id, invitationSent) =>
+  apiRequest(`/admin/bookings/${id}/invitation-sent`, { method: 'PATCH', body: { invitationSent } })

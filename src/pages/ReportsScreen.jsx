@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
-import { getBusinessReport, getProductProfitReport, getStockReport } from '../api/reports'
-import { formatCurrency, formatDate, formatPercent, formatQuantity } from '../utils/format'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getBusinessReport, getMonthlyExpenses, getProductProfitReport, getStockReport } from '../api/reports'
+import { formatCurrency, formatPercent, formatQuantity } from '../utils/format'
 import { usePullRefresh } from '../lib/refresh'
+import { partiesWithShare, sum } from '../lib/allocation'
 import { toast } from '../lib/toast'
+import { confirmLeave } from '../lib/unsaved'
 import Header, { BarButton } from '../components/Header'
 import BillsPanel from '../components/BillsPanel'
 import StockSheet from '../components/StockSheet'
 import { stockChanged } from '../lib/lowStock'
 import Icon from '../components/Icon'
 import MonthlyBars from '../components/MonthlyBars'
-import { Callout, EmptyState, ErrorState, Row, SearchField, Section, Segmented, Sheet, SkeletonList } from '../components/ui'
+import { FlowLegend, MoneyFlow, PartyProfitSheet, PartyRow, realTotals } from '../components/PartyProfit'
+import { Button, Callout, EmptyState, ErrorState, MonthBar, Row, SearchField, Section, Segmented, Sheet, SkeletonList } from '../components/ui'
 import { Bar, Figures, Headline, OptionChips, PeriodChips, periodCaption, periodRange } from '../components/reportKit'
 import { color, font, radius, size } from '../theme'
 
 const TABS = [
   { key: 'money', label: 'Money' },
+  { key: 'months', label: 'Months' },
   { key: 'parties', label: 'Parties' },
   { key: 'stock', label: 'Stock' },
   { key: 'products', label: 'Products' },
@@ -29,7 +33,7 @@ export default function ReportsScreen() {
   const [tab, setTab] = useState('money')
   // One period for every tab that has one, so switching tabs never silently
   // changes the window being looked at. Stock is a snapshot and ignores it.
-  const [period, setPeriod] = useState('year')
+  const [period, setPeriod] = useState('month')
   const [stockFilter, setStockFilter] = useState('all')
   const [isAddingBill, setIsAddingBill] = useState(false)
   const [low, setLow] = useState(null)
@@ -42,6 +46,7 @@ export default function ReportsScreen() {
       .catch(() => setLow(null))
   }, [refreshKey])
   usePullRefresh(() => setRefreshKey((k) => k + 1))
+  const moneyChanged = () => setRefreshKey((k) => k + 1)
 
   const now = new Date()
   const monthName = now.toLocaleDateString(undefined, { month: 'long' })
@@ -80,13 +85,15 @@ export default function ReportsScreen() {
           </button>
         )}
 
-        {tab !== 'stock' && <PeriodChips value={period} onChange={setPeriod} />}
+        {tab !== 'stock' && tab !== 'months' && <PeriodChips value={period} onChange={setPeriod} />}
 
         <div style={styles.stack}>
-          {tab === 'money' && <MoneyTab period={period} />}
-          {tab === 'parties' && <PartiesTab period={period} />}
+          {tab === 'money' && <MoneyTab period={period} refreshKey={refreshKey} onAdd={() => setIsAddingBill(true)} />}
+          {tab === 'months' && <MonthsTab refreshKey={refreshKey} onChanged={moneyChanged} />}
+          {tab === 'parties' && <PartiesTab period={period} refreshKey={refreshKey} />}
           {tab === 'stock' && (
             <StockTab
+              refreshKey={refreshKey}
               show={stockFilter}
               setShow={setStockFilter}
               onChanged={() => {
@@ -95,42 +102,53 @@ export default function ReportsScreen() {
               }}
             />
           )}
-          {tab === 'products' && <ProductsTab period={period} />}
+          {tab === 'products' && <ProductsTab period={period} refreshKey={refreshKey} />}
         </div>
       </div>
 
       {isAddingBill && (
         <Sheet
-          title={`Bills for ${monthName}`}
-          subtitle="Add an expense, or tick a bill paid."
-          onClose={() => setIsAddingBill(false)}
+          title={`Expenses for ${monthName}`}
+          subtitle="Drinks and snacks go in under Stock, so they are not counted twice."
+          onClose={() => confirmLeave() && setIsAddingBill(false)}
         >
-          <BillsPanel year={now.getFullYear()} month={now.getMonth() + 1} startAdding />
+          <BillsPanel year={now.getFullYear()} month={now.getMonth() + 1} startAdding onChanged={moneyChanged} />
         </Sheet>
       )}
     </div>
   )
 }
 
-/** Shared fetch plumbing, so every tab loads and fails the same way. */
-function useReport(fetcher, deps = []) {
+/**
+ * Shared fetch plumbing, so every tab loads and fails the same way. A new
+ * `refreshKey` reads the figures again behind the ones on screen.
+ */
+function useReport(fetcher, deps = [], refreshKey = 0) {
   const [state, setState] = useState({ data: null, error: null, isLoading: true })
+  const latest = useRef(0)
+  const seen = useRef(refreshKey)
 
-  function load() {
-    setState((s) => ({ ...s, isLoading: true, error: null }))
-    fetcher()
-      .then((data) => setState({ data, error: null, isLoading: false }))
-      .catch((err) => setState({ data: null, error: err.message, isLoading: false }))
+  function read(isQuiet) {
+    const n = ++latest.current // an answer for a period already left is dropped
+    if (!isQuiet) setState((s) => ({ ...s, isLoading: true, error: null }))
+    return fetcher()
+      .then((data) => n === latest.current && setState({ data, error: null, isLoading: false }))
+      .catch((err) => {
+        if (n !== latest.current) return
+        if (isQuiet) toast(err.message)
+        setState((s) => (isQuiet && s.data ? { ...s, isLoading: false } : { data: null, error: err.message, isLoading: false }))
+      })
   }
+  const load = () => read(false)
 
-  // Pulling down loads again behind the figures, which stay if that fails.
-  usePullRefresh(() =>
-    fetcher()
-      .then((data) => setState({ data, error: null, isLoading: false }))
-      .catch((err) => toast(err.message)),
-  )
-
-  useEffect(load, deps) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    load()
+  }, deps) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (seen.current === refreshKey) return
+    seen.current = refreshKey
+    read(true)
+  }, [refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return { ...state, reload: load }
 }
 
@@ -143,15 +161,14 @@ const businessFor = (period) => {
 
 /* ── Money ─────────────────────────────────────────────────────────────────── */
 
-function MoneyTab({ period }) {
-  const { data, error, isLoading, reload } = useReport(() => businessFor(period), [period])
+function MoneyTab({ period, refreshKey, onAdd }) {
+  const { data, error, isLoading, reload } = useReport(() => businessFor(period), [period], refreshKey)
 
   if (isLoading) return <SkeletonList count={4} />
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (!data) return null
 
-  const loss = data.profit < 0
-  const months = data.months ?? []
+  const loss = data.netProfit < 0
 
   // The five largest costs by name; anything beyond folds into Other.
   const slices = [...(data.costBreakdown ?? [])].sort((a, b) => b.amount - a.amount)
@@ -167,20 +184,25 @@ function MoneyTab({ period }) {
 
   return (
     <>
-      <Headline
-        label={loss ? 'Loss from completed parties' : 'Profit from completed parties'}
-        value={formatCurrency(data.profit)}
-        tone={loss ? color.danger : undefined}
-        share={data.marginPercent}
-        caption={periodCaption(period)}
-      >
-        {formatCurrency(data.revenue)} in, {formatCurrency(data.totalCost)} out
-      </Headline>
+      <div>
+        <Headline label={loss ? 'Real loss' : 'Real profit'} value={formatCurrency(data.netProfit)} tone={loss ? color.danger : color.success} />
+        <MoneyFlow revenue={data.revenue} costs={data.totalCost} bills={data.fixedExpenses} height={14} />
+        <FlowLegend hasLoss={loss} />
+        <p style={{ ...font.subhead, color: color.text, marginTop: 8 }}>
+          {formatCurrency(data.revenue)} in, {formatCurrency(data.totalCost)} party costs, {formatCurrency(data.fixedExpenses)} rent, wages and bills
+        </p>
+        <p style={{ ...font.footnote, marginTop: 4 }}>
+          {periodCaption(period)}
+          {period !== 'last' && '. Parties still to come this month are counted.'}
+        </p>
+      </div>
+
+      <ThisMonth refreshKey={refreshKey} onAdd={onAdd} />
 
       <Figures
         items={[
           { label: 'Parties', value: data.events ?? 'None' },
-          { label: 'Profit per party', value: formatCurrency(data.avgProfitPerEvent) },
+          { label: 'Real profit per party', value: data.events ? formatCurrency(data.netProfit / data.events) : 'None' },
           { label: 'Kids per party', value: oneDecimal(data.avgKidsPerEvent) },
           { label: 'Profit per kid', value: formatCurrency(data.avgProfitPerKid) },
         ]}
@@ -198,26 +220,6 @@ function MoneyTab({ period }) {
               <p style={{ ...font.subhead, color: color.text, fontWeight: 600, marginTop: 6 }}>{issue.action}</p>
             </Callout>
           ))}
-        </Section>
-      )}
-
-      {/* Fixed costs belong to no party, so they only show up here. */}
-      {data.fixedExpenses > 0 && (
-        <Section title="What is left after the bills">
-          <Row label="Profit from parties" value={formatCurrency(data.profit)} />
-          <Row label="Rent, wages & bills" value={formatCurrency(-data.fixedExpenses)} />
-          <Row
-            label="Net profit"
-            value={formatCurrency(data.netProfit)}
-            bold
-            color={data.netProfit >= 0 ? color.success : color.danger}
-          />
-        </Section>
-      )}
-
-      {months.length > 0 && (
-        <Section title="Month by month" footer="Tap a month for its bills, food cost and net profit.">
-          <MonthlyBars months={months} />
         </Section>
       )}
 
@@ -259,101 +261,188 @@ function MoneyTab({ period }) {
 const oneDecimal = (n) =>
   n == null ? 'None' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
+/** This month's bills in one line, with the way to add one always in reach. */
+function ThisMonth({ refreshKey, onAdd }) {
+  const now = new Date()
+  const { data } = useReport(() => getMonthlyExpenses(now.getFullYear(), now.getMonth() + 1), [], refreshKey)
+  const s = data?.summary
+  const bills = data?.expenses ?? []
+  const short = s ? Math.max(0, s.fixedExpenses - s.grossProfitBooked) : 0
+  return (
+    <Section title={`${now.toLocaleDateString(undefined, { month: 'long' })} expenses`}>
+      {data && (
+        <div style={styles.itemTop}>
+          <span style={{ flex: 1 }}>
+            <span style={{ ...font.title2, display: 'block' }}>{formatCurrency(sum(bills, (b) => b.amount))}</span>
+            <span style={font.footnote}>{bills.length ? `${bills.length} ${bills.length === 1 ? 'bill' : 'bills'}` : 'Nothing entered yet'}</span>
+          </span>
+          {s?.unpaidExpenses > 0 && (
+            <span style={styles.end}>
+              <span style={{ ...font.title2, display: 'block', color: color.warning }}>{formatCurrency(s.unpaidExpenses)}</span>
+              <span style={font.footnote}>still to pay</span>
+            </span>
+          )}
+        </div>
+      )}
+      {s?.fixedExpenses > 0 && (
+        <p style={font.subhead}>
+          {short > 0
+            ? `${formatCurrency(short)} short, even with every booked party.`
+            : `Covered by this month’s parties, with ${formatCurrency(s.netProfitProjected)} expected to be left.`}
+        </p>
+      )}
+      <Button full onClick={onAdd}>
+        <Icon name="plus" size={20} strokeWidth={2.4} /> Add expense
+      </Button>
+    </Section>
+  )
+}
+
+/* ── Months ────────────────────────────────────────────────────────────────── */
+
+function MonthsTab({ refreshKey, onChanged }) {
+  const thisYear = new Date().getFullYear()
+  const [year, setYear] = useState(thisYear)
+  const { data, error, isLoading, reload } = useReport(() => getBusinessReport(`${year}-01-01`, `${year}-12-31T23:59:59`), [year], refreshKey)
+
+  const months = data?.months ?? []
+  const done = months.filter((m) => !m.isFuture)
+  const real = sum(done, (m) => m.netProfit)
+  const planned = months.filter((m) => m.isFuture && m.events > 0)
+  const best = [...done].filter((m) => m.events > 0).sort((a, b) => b.netProfit - a.netProfit)[0]
+
+  return (
+    <>
+      <MonthBar
+        label={String(year)}
+        hint={year === thisYear ? null : 'Back to this year'}
+        labelDisabled={year === thisYear}
+        onLabel={() => setYear(thisYear)}
+        onPrev={() => setYear((y) => y - 1)}
+        onNext={() => setYear((y) => Math.min(thisYear + 1, y + 1))}
+        prevLabel="Year before"
+        nextLabel="Next year"
+      />
+      {isLoading ? (
+        <SkeletonList count={5} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={reload} />
+      ) : (
+        <>
+          <Headline label={`Real profit in ${year}${year === thisYear ? ', this month included' : ''}`} value={formatCurrency(real)} tone={real < 0 ? color.danger : color.success}>
+            {formatCurrency(sum(done, (m) => m.revenue))} in, {formatCurrency(sum(done, (m) => m.totalCost))} party costs,{' '}
+            {formatCurrency(sum(done, (m) => m.fixedExpenses))} bills
+          </Headline>
+          <Figures
+            items={[
+              { label: 'Parties', value: sum(done, (m) => m.events) },
+              { label: 'Best month', value: best ? new Date(best.year, best.month - 1, 1).toLocaleDateString(undefined, { month: 'long' }) : 'None' },
+              ...(planned.length ? [{ label: 'Planned parties', value: sum(planned, (m) => m.events) }, { label: 'Planned, before bills', value: formatCurrency(sum(planned, (m) => m.profit)) }] : []),
+            ]}
+          />
+          <MonthlyBars months={months} onChanged={onChanged} />
+        </>
+      )}
+    </>
+  )
+}
+
 /* ── Parties ───────────────────────────────────────────────────────────────── */
 
 const SORTS = [
   { key: 'date', label: 'Newest' },
-  { key: 'profit', label: 'Most profit' },
-  { key: 'margin', label: 'Best margin' },
-  { key: 'low', label: 'Lowest margin' },
+  { key: 'high', label: 'Most real profit' },
+  { key: 'low', label: 'Least real profit' },
 ]
 
-function PartiesTab({ period }) {
-  const { data, error, isLoading, reload } = useReport(() => businessFor(period), [period])
+function PartiesTab({ period, refreshKey }) {
+  const { data, error, isLoading, reload } = useReport(() => businessFor(period), [period], refreshKey)
+  const [show, setShow] = useState('done')
   const [sort, setSort] = useState('date')
   const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(null)
 
-  const birthdays = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return [...(data?.birthdays ?? [])]
-      .filter((b) => !q || `${b.customer} ${b.tierName ?? ''}`.toLowerCase().includes(q))
-      .sort((a, b) => {
-        if (sort === 'profit') return b.profit - a.profit
-        if (sort === 'margin') return b.marginPercent - a.marginPercent
-        if (sort === 'low') return a.marginPercent - b.marginPercent
-        return new Date(b.eventDate ?? 0) - new Date(a.eventDate ?? 0)
-      })
-  }, [data, sort, query])
+  const all = useMemo(() => partiesWithShare(data), [data])
+  const lists = {
+    done: all.filter((p) => !p.isUpcoming),
+    loss: all.filter((p) => !p.isUpcoming && p.realProfit < 0),
+    next: all.filter((p) => p.isUpcoming),
+  }
 
   if (isLoading) return <SkeletonList count={4} />
   if (error) return <ErrorState message={error} onRetry={reload} />
+  if (all.length === 0) return <EmptyState icon="balloon" title="No parties in this period" detail="Try a longer period." />
 
-  const all = data?.birthdays ?? []
-  if (all.length === 0) {
-    return (
-      <EmptyState
-        icon="balloon"
-        title="No parties in this period"
-        detail="Profit per party appears here once a booking’s date has passed. Try a longer period."
-      />
-    )
-  }
-
-  const totalProfit = all.reduce((s, b) => s + b.profit, 0)
-  const avgMargin = all.reduce((s, b) => s + b.marginPercent, 0) / all.length
-  const unrecorded = all.filter((b) => !b.hasProductsRecorded).length
+  const list = lists[show]
+  const totals = realTotals(list)
+  const unrecorded = show === 'next' ? 0 : list.filter((p) => !p.hasProductsRecorded).length
+  // Parties in a month without bills look better than they were.
+  const noBills = [...new Set(list.filter((p) => p.month && !p.month.fixedExpenses).map((p) => p.month.label))]
+  const q = query.trim().toLowerCase()
+  const rows = list
+    .filter((p) => !q || `${p.customer} ${p.tierName ?? ''}`.toLowerCase().includes(q))
+    .sort((a, b) => {
+      if (sort === 'high') return b.realProfit - a.realProfit
+      if (sort === 'low') return a.realProfit - b.realProfit
+      const byDate = new Date(b.eventDate ?? 0) - new Date(a.eventDate ?? 0)
+      return show === 'next' ? -byDate : byDate
+    })
 
   return (
     <>
-      <Headline
-        label={`Profit from ${all.length} ${all.length === 1 ? 'party' : 'parties'}`}
-        value={formatCurrency(totalProfit)}
-        tone={totalProfit < 0 ? color.danger : undefined}
-        share={avgMargin}
-        shareLabel="average margin"
-        caption={periodCaption(period)}
+      <OptionChips
+        label="Which parties"
+        options={[
+          { key: 'done', label: 'Done', count: lists.done.length },
+          { key: 'loss', label: 'Made a loss', count: lists.loss.length, alert: lists.loss.length > 0 },
+          { key: 'next', label: 'To come', count: lists.next.length },
+        ]}
+        value={show}
+        onChange={setShow}
       />
-      {unrecorded > 0 && (
-        <Callout tone="warning">
-          <p style={{ ...font.subhead, color: color.text }}>
-            {unrecorded} {unrecorded === 1 ? 'party has' : 'parties have'} no food recorded, so the real profit is lower.
-          </p>
-        </Callout>
-      )}
 
-      <SearchField value={query} onChange={setQuery} placeholder="Search customer or package" />
-      <OptionChips label="Sort" options={SORTS} value={sort} onChange={setSort} />
-
-      {birthdays.length === 0 && (
-        <EmptyState icon="search" title="No match" detail={`No party matches “${query.trim()}”.`} />
-      )}
-
-      <div className="cell-list">
-        {birthdays.map((b) => (
-          <div key={b.bookingId} className="lazy" style={styles.party}>
-            <div style={styles.itemTop}>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <p style={font.headline}>{b.customer}</p>
-                <p style={font.footnote}>
-                  {formatDate(b.eventDate)} · {b.tierName ?? 'No package'} · {b.kids} kids
-                </p>
-              </div>
-              <div style={styles.end}>
-                <p style={{ ...font.headline, color: b.profit >= 0 ? color.success : color.danger }}>{formatCurrency(b.profit)}</p>
-                <p style={font.footnote}>{formatPercent(b.marginPercent)} margin</p>
-              </div>
-            </div>
-            <p style={styles.partyLine}>
-              {formatCurrency(b.revenue)} in, {formatCurrency(b.totalCost)} out, {formatCurrency(b.profitPerKid)} per kid
+      {list.length === 0 ? (
+        <EmptyState
+          icon="balloon"
+          title={show === 'loss' ? 'No party made a loss' : show === 'next' ? 'Nothing more is booked' : 'No party has been held yet'}
+          detail={show === 'loss' ? 'Every party covered its costs and its share of the bills.' : undefined}
+        />
+      ) : (
+        <>
+          <div>
+            <Headline
+              label={`${show === 'next' ? 'Expected real profit' : 'Real profit'} from ${list.length} ${list.length === 1 ? 'party' : 'parties'}`}
+              value={formatCurrency(totals.real)}
+              tone={totals.real < 0 ? color.danger : show === 'next' ? undefined : color.success}
+            />
+            <MoneyFlow revenue={totals.revenue} costs={totals.costs} bills={totals.bills} height={14} faded={show === 'next'} />
+            <FlowLegend hasLoss={totals.real < 0 || lists.loss.length > 0} />
+            <p style={{ ...font.footnote, marginTop: 8 }}>
+              {formatCurrency(totals.real / list.length)} a party. Each one carries an equal share of its month’s rent, wages and bills.
             </p>
-            {/* Without recorded food and drink the profit above is overstated, so
-                the row says it rather than letting it read as fact. */}
-            {!b.hasProductsRecorded && (
-              <p style={styles.partyWarn}>No food or drink recorded, so this profit is too high.</p>
-            )}
           </div>
-        ))}
-      </div>
+
+          {(unrecorded > 0 || noBills.length > 0) && (
+            <Callout tone="warning">
+              <p style={{ ...font.subhead, color: color.text }}>
+                {unrecorded > 0 && `${unrecorded} ${unrecorded === 1 ? 'party has' : 'parties have'} no food recorded. `}
+                {noBills.length > 0 && `No bills are entered for ${noBills.join(', ')}. `}
+                The real profit is lower than shown.
+              </p>
+            </Callout>
+          )}
+
+          <SearchField value={query} onChange={setQuery} placeholder="Search customer or package" />
+          <OptionChips label="Sort" options={SORTS} value={sort} onChange={setSort} />
+          {rows.length === 0 && <EmptyState icon="search" title="No match" detail={`No party matches “${query.trim()}”.`} />}
+          <div className="cell-list bleed">
+            {rows.map((p) => (
+              <PartyRow key={p.bookingId} party={p} onClick={() => setOpen(p)} />
+            ))}
+          </div>
+        </>
+      )}
+      {open && <PartyProfitSheet party={open} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -362,8 +451,8 @@ function PartiesTab({ period }) {
 
 const rankOf = (p) => (p.quantityOnHand <= 0 ? 'out' : p.isLowStock ? 'low' : 'ok')
 
-function StockTab({ show, setShow, onChanged }) {
-  const { data, error, isLoading, reload } = useReport(() => getStockReport())
+function StockTab({ show, setShow, refreshKey, onChanged }) {
+  const { data, error, isLoading, reload } = useReport(() => getStockReport(), [], refreshKey)
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(null)
 
@@ -458,9 +547,9 @@ const PRODUCT_SORTS = [
   { key: 'low', label: 'Lowest profit' },
 ]
 
-function ProductsTab({ period }) {
+function ProductsTab({ period, refreshKey }) {
   const [from, to] = periodRange(period)
-  const { data, error, isLoading, reload } = useReport(() => getProductProfitReport(from, to), [period])
+  const { data, error, isLoading, reload } = useReport(() => getProductProfitReport(from, to), [period], refreshKey)
   const [sort, setSort] = useState('profit')
   const [query, setQuery] = useState('')
 
@@ -555,9 +644,6 @@ const styles = {
 
   itemTop: { display: 'flex', alignItems: 'flex-start', gap: 12 },
   end: { textAlign: 'right', flexShrink: 0 },
-  party: { padding: '12px 0', containIntrinsicSize: 'auto 88px' },
-  partyLine: { ...font.footnote, marginTop: 4 },
-  partyWarn: { ...font.footnote, color: color.warning, fontWeight: 600, marginTop: 2 },
 
   stockRow: {
     display: 'flex',

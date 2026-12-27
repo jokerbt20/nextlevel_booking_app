@@ -1,4 +1,6 @@
 import { formatCurrency, formatTime, girlsLabel, STATUS_LABEL } from '../utils/format'
+import { useAuth } from '../contexts/AuthContext'
+import { includesInvitation } from '../lib/clientSummary'
 import { color, font, radius, size } from '../theme'
 
 export const bookingName = (b) =>
@@ -33,15 +35,19 @@ export function partyLine(b) {
 
 /**
  * Where the party stands, in words: red when it is not confirmed, orange when
- * someone still has to call, green when there is nothing left to do.
+ * someone still has to call or send the package's invitation, green when there is
+ * nothing left to do. Only an Admin can send one, so only they are told.
  */
 export function BookingState({ booking, upcoming = true, showCall = true, style }) {
+  const { isAdmin } = useAuth()
   const confirmed = booking.status === 'confirmed'
+  const invite = upcoming && confirmed && isAdmin && booking.invitationSent === false && includesInvitation(booking.tierName)
   const call = upcoming && booking.isOrderComplete !== true
   const words = []
   if (!confirmed) words.push([STATUS_LABEL[booking.status] ?? booking.status, color.danger])
   if (call && showCall) words.push(['Needs call', color.warning])
-  if (confirmed && !call && upcoming) words.push(['Ready', color.success])
+  if (invite) words.push(['No invitation', color.warning])
+  if (confirmed && !call && !invite && upcoming) words.push(['Ready', color.success])
   if (words.length === 0) return null
   return (
     <span style={{ ...styles.states, ...style }}>

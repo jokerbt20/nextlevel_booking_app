@@ -208,6 +208,9 @@ const PATHS = {
       <circle cx="17" cy="17.5" r="1.8" fill="var(--surface)" />
     </>
   ),
+  home: <path d="M4 11.5 12 4.5l8 7M6 10v9.5h12V10M10 19.5V14h4v5.5" />,
+  bolt: <path d="M13 3 5.5 13.5H11L10 21l8-11h-5.5L13 3Z" />,
+  bank: <path d="M4 9.5 12 4l8 5.5H4ZM6.5 12.5v4M12 12.5v4M17.5 12.5v4M4 19.5h16" />,
   copy: (
     <>
       <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />

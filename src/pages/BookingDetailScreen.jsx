@@ -4,6 +4,7 @@ import {
   confirmBooking,
   getBooking,
   rescheduleBooking,
+  setInvitationSent,
   setOrderComplete,
   updateBookingStatus,
 } from '../api/bookings'
@@ -11,6 +12,7 @@ import { getAssignments } from '../api/staff'
 import { useAuth } from '../contexts/AuthContext'
 import { useBackHandler } from '../lib/backStack'
 import { FOOD_GROUPS, foodGroupOf, splitNotes } from '../lib/catalogue'
+import { includesInvitation } from '../lib/clientSummary'
 import { useTierColors } from '../lib/tiers'
 import {
   formatCurrency,
@@ -27,6 +29,9 @@ import { isUnreachable, saveBooking, savedBooking, savedWhen } from '../lib/offl
 import { toast } from '../lib/toast'
 import EditBookingScreen from './EditBookingScreen'
 import ConsumptionScreen from './ConsumptionScreen'
+import InvitationScreen from './InvitationScreen'
+import ClientSummarySheet from '../components/ClientSummarySheet'
+import { PartyProfitSheet } from '../components/PartyProfit'
 import SupplierOrderSheet from '../components/SupplierOrderSheet'
 import CrewSheet from '../components/CrewSheet'
 import {
@@ -60,6 +65,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
   const [isEditing, setIsEditing] = useState(false)
   const [isEditingConsumption, setIsEditingConsumption] = useState(false)
   const [isOrderingFood, setIsOrderingFood] = useState(false)
+  const [open, setOpen] = useState(null) // 'summary' | 'invitation' | 'profit'
   const [reschedule, setReschedule] = useState(null) // { date, slot } while the sheet is open
   // The crew comes from its own endpoint. null = not loaded (or unavailable on
   // this server), which simply leaves the section out.
@@ -290,6 +296,24 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
         </Section>
         )}
 
+        {canEdit && (
+          <Section title="For the customer">
+            <ListRow icon="send" title="Send summary" detail="Viber" onClick={() => setOpen('summary')} />
+            <ListRow
+              icon="sparkles"
+              title="Invitation"
+              detail={
+                booking.invitationSent ? (
+                  <span style={{ color: color.success, fontWeight: 600 }}>Sent</span>
+                ) : includesInvitation(booking.tierName) ? (
+                  <span style={{ color: color.warning, fontWeight: 600 }}>Not sent</span>
+                ) : null
+              }
+              onClick={() => setOpen('invitation')}
+            />
+          </Section>
+        )}
+
         {crew && (
           <CrewSection
             crew={crew}
@@ -317,7 +341,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
             <>
               <Row label="Cost" value={formatCurrency(booking.totalCost)} />
               <Row
-                label="Profit"
+                label="Profit before bills"
                 value={
                   formatCurrency(booking.profit) +
                   (booking.totalPrice > 0 ? ` (${Math.round((booking.profit / booking.totalPrice) * 100)}%)` : '')
@@ -325,6 +349,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
                 bold
                 color={booking.profit >= 0 ? color.success : color.danger}
               />
+              {!saved && <ListRow icon="wallet" title="Real profit after bills" onClick={() => setOpen('profit')} />}
             </>
           )}
         </Section>
@@ -376,6 +401,26 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
             await loadCrew()
             onChanged?.()
           }}
+        />
+      )}
+
+      {open === 'summary' && <ClientSummarySheet booking={booking} onClose={() => setOpen(null)} />}
+      {open === 'profit' && (
+        <PartyProfitSheet
+          party={{ bookingId: booking.id, customer: customerName, eventDate: booking.eventDate, tierName: booking.tierName, kids: booking.kidsCount }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === 'invitation' && (
+        <InvitationScreen
+          booking={booking}
+          onClose={() => setOpen(null)}
+          onMarkSent={(sent) =>
+            run(async () => {
+              await setInvitationSent(bookingId, sent)
+              toast(sent ? 'Invitation marked as sent' : 'Invitation marked as not sent', 'success')
+            })
+          }
         />
       )}
 

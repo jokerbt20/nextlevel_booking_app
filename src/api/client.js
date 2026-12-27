@@ -1,3 +1,4 @@
+import { CapacitorHttp } from '@capacitor/core'
 import { buzzSaved } from '../lib/haptics'
 
 // Point this at your backend. For local testing on a phone, use your PC's LAN IP
@@ -92,6 +93,52 @@ export function refreshSession() {
   return refreshPromise
 }
 
+/** What went wrong, in the server's words when it gave any. */
+function failure(status, data) {
+  const plain =
+    status === 403
+      ? 'Your account does not have access to this.'
+      : status >= 500
+        ? serverFault(status)
+        : `That did not work (${status}). Try again.`
+  return new ApiError(data?.message || plain, status, data?.code ?? null)
+}
+
+/**
+ * Posts a form and gets a picture back, as base64. It calls the native request
+ * itself because the app's patched `fetch` reads every answer to a POST as text,
+ * which ruins a picture. A field may be a file: { base64, type, name }.
+ */
+export async function requestPicture(path, fields, { timeout = 5 * 60_000, retry = true } = {}) {
+  const data = Object.entries(fields)
+    .filter(([, value]) => value != null && value !== '')
+    .map(([key, value]) =>
+      value.base64
+        ? { key, type: 'base64File', value: value.base64, contentType: value.type, fileName: value.name }
+        : { key, type: 'string', value: String(value) },
+    )
+  let res
+  try {
+    res = await CapacitorHttp.request({
+      url: `${API_BASE_URL}${path}`,
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/form-data', Authorization: `Bearer ${accessToken}` },
+      data,
+      dataType: 'formData',
+      responseType: 'blob',
+      connectTimeout: 20_000,
+      readTimeout: timeout,
+    })
+  } catch (err) {
+    if (err?.code === 'SocketTimeoutException') throw new ApiError('It took too long. Try again.', 0, 'TIMEOUT')
+    throw new ApiError(OFFLINE, 0, 'OFFLINE')
+  }
+  if (res.status === 401 && retry && (await refreshSession())) return requestPicture(path, fields, { timeout, retry: false })
+  if (res.status < 200 || res.status >= 300) throw failure(res.status, res.data)
+  buzzSaved()
+  return String(res.data).replace(/\s/g, '')
+}
+
 export async function apiRequest(path, { method = 'GET', body, params, retry = true } = {}) {
   const url = new URL(`${API_BASE_URL}${path}`)
   if (params) {
@@ -115,15 +162,7 @@ export async function apiRequest(path, { method = 'GET', body, params, retry = t
   }
 
   if (!res.ok) {
-    let message = res.status >= 500 ? serverFault(res.status) : `That did not work (${res.status}). Try again.`
-    let code = null
-    if (res.status === 403) message = 'Your account does not have access to this.'
-    try {
-      const data = await res.json()
-      message = data.message || message
-      code = data.code ?? null
-    } catch { /* no JSON body */ }
-    throw new ApiError(message, res.status, code)
+    throw failure(res.status, await res.json().catch(() => null))
   }
 
   // Every save the person makes is felt; signing in and push tokens are not saves.
