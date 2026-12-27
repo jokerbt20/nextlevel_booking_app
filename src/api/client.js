@@ -43,25 +43,45 @@ export class ApiError extends Error {
   }
 }
 
+const OFFLINE = 'No connection. Check your internet and try again.'
+
+/** fetch, but a dropped connection reads as one instead of "Failed to fetch". */
+async function send(url, init) {
+  try {
+    return await fetch(url, init)
+  } catch {
+    throw new ApiError(OFFLINE, 0, 'OFFLINE')
+  }
+}
+
 let refreshPromise = null
+
+const serverFault = (status) => `The server had a problem (${status}). Try again in a moment.`
 
 async function refreshAccessToken() {
   if (!refreshToken) return null
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-    if (!res.ok) throw new Error('refresh failed')
-    const data = await res.json()
-    setAuthTokens(data.accessToken, data.refreshToken)
-    onTokens(data.accessToken, data.refreshToken)
-    return data
-  } catch {
+  const res = await send(`${API_BASE_URL}/admin/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })
+  // Only the server saying no ends the session. No signal, a timeout or a server
+  // fault says nothing about the token, so the session is kept for the next try.
+  if ([400, 401, 403].includes(res.status)) {
     onLogout()
     return null
   }
+  if (!res.ok) throw new ApiError(serverFault(res.status), res.status)
+  let data
+  try {
+    data = await res.json()
+  } catch {
+    // A Wi-Fi sign-in page answering in the server's place.
+    throw new ApiError(OFFLINE, 0, 'OFFLINE')
+  }
+  setAuthTokens(data.accessToken, data.refreshToken)
+  onTokens(data.accessToken, data.refreshToken)
+  return data
 }
 
 /** Force a refresh now — used at cold start to trade a stored token for a live one. */
@@ -81,7 +101,7 @@ export async function apiRequest(path, { method = 'GET', body, params, retry = t
   const headers = { 'Content-Type': 'application/json' }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
 
-  const res = await fetch(url.toString(), {
+  const res = await send(url.toString(), {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -93,7 +113,7 @@ export async function apiRequest(path, { method = 'GET', body, params, retry = t
   }
 
   if (!res.ok) {
-    let message = `Request failed (${res.status})`
+    let message = res.status >= 500 ? serverFault(res.status) : `That did not work (${res.status}). Try again.`
     let code = null
     if (res.status === 403) message = 'Your account does not have access to this.'
     try {

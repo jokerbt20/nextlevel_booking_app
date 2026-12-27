@@ -56,8 +56,13 @@ export function AuthProvider({ children }) {
     // Cold start: the stored access token is almost certainly past its 60-minute
     // life, so refresh once up front rather than letting the first screen 401.
     ;(async () => {
-      const refreshed = await refreshSession()
-      if (!refreshed) return // refresh failed; the logout handler already fired
+      let refreshed
+      try {
+        refreshed = await refreshSession()
+      } catch {
+        return // no connection: open signed in, the first request tries again
+      }
+      if (!refreshed) return // the server refused; the logout handler already fired
       try {
         // Re-read the profile so a role changed on the server takes effect on
         // the next launch rather than staying whatever it was at first login.
