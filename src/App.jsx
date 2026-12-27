@@ -9,14 +9,16 @@ import MyWorkScreen from './pages/MyWorkScreen'
 import StaffScreen from './pages/StaffScreen'
 import BottomNav, { NAV_SPACE } from './components/BottomNav'
 import Logo from './components/Logo'
+import NotifySheet from './components/NotifySheet'
+import PullToRefresh from './components/PullToRefresh'
 import Toaster from './components/Toaster'
 import { App as CapacitorApp } from '@capacitor/app'
 import { handleBack } from './lib/backStack'
-import { setupPushNotifications } from './push'
+import { pushStatus, setupPushNotifications } from './push'
 import { useLowStockCount } from './lib/lowStock'
 import { useOnline } from './lib/network'
 import { confirmLeave } from './lib/unsaved'
-import { color, font } from './theme'
+import { color, font, radius } from './theme'
 
 const TAB = { MY_WORK: 'my-work', BOOKINGS: 'bookings', STAFF: 'staff', REPORTS: 'reports', SETTINGS: 'settings' }
 
@@ -35,6 +37,11 @@ const NAV_ITEM = {
   [TAB.SETTINGS]: { key: TAB.SETTINGS, label: 'Settings', icon: 'gear', iconActive: 'gearFill' },
 }
 
+const LABEL_MK = { [TAB.MY_WORK]: 'Моја работа', [TAB.SETTINGS]: 'Поставки' }
+
+// Set once the notifications question was put, so it is not put on every start.
+const ASKED_KEY = 'nl_push_asked'
+
 /**
  * The tabs a login gets, home tab first — the same landing rule as the web:
  *   • Admin             → Bookings, Staff, Reports
@@ -50,7 +57,8 @@ function navFor({ isAdmin, isEmployee, hasMyWork }) {
       : hasMyWork
         ? [TAB.MY_WORK, TAB.BOOKINGS]
         : [TAB.BOOKINGS]
-  return [...keys, TAB.SETTINGS].map((k) => NAV_ITEM[k])
+  // An animator's screens are in Macedonian, and so are the tabs that lead to them.
+  return [...keys, TAB.SETTINGS].map((k) => (isEmployee ? { ...NAV_ITEM[k], label: LABEL_MK[k] } : NAV_ITEM[k]))
 }
 
 function AppInner() {
@@ -92,6 +100,22 @@ function AppInner() {
       if (bookingId) setPendingBookingId(bookingId)
     })
   }, [session])
+
+  // Say what notifications are for before Android asks, once, after the first
+  // screen has had a moment to appear.
+  const [isAskingPush, setIsAskingPush] = useState(false)
+  const isIn = !!session && !isRestoring
+  useEffect(() => {
+    if (!isIn || localStorage.getItem(ASKED_KEY)) return
+    let alive = true
+    const t = setTimeout(async () => {
+      if ((await pushStatus()) === 'prompt' && alive) setIsAskingPush(true)
+    }, 1500)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [isIn])
 
   // The hardware back button. Anything dismissable — a sheet, a detail screen,
   // an edit form — has registered what back means for it; only when nothing has
@@ -147,6 +171,8 @@ function AppInner() {
         </div>
       </div>
 
+      <PullToRefresh scroller={scroller} />
+
       {!online && (
         <p style={styles.offline} role="status">
           {auth.isEmployee ? 'Нема интернет' : 'No connection. You see what was last loaded.'}
@@ -161,6 +187,17 @@ function AppInner() {
             : n,
         )}
       />
+
+      {isAskingPush && !composer && (
+        <NotifySheet
+          isEmployee={auth.isEmployee}
+          isAdmin={isAdmin}
+          onClose={() => {
+            localStorage.setItem(ASKED_KEY, '1')
+            setIsAskingPush(false)
+          }}
+        />
+      )}
 
       {composer && isAdmin && (
         <NewBookingScreen
@@ -181,7 +218,7 @@ function Splash() {
   return (
     <div style={styles.splash} aria-busy="true">
       <div className="sign-light" aria-hidden="true" />
-      <Logo width={148} />
+      <Logo width={260} />
       <p style={font.subhead}>Signing you in…</p>
     </div>
   )
@@ -201,8 +238,8 @@ const styles = {
     width: 'max-content',
     maxWidth: 'calc(100% - 32px)',
     color: color.warning,
-    background: '#33240f',
-    borderRadius: 999,
+    background: 'var(--offline)',
+    borderRadius: radius.pill,
     fontWeight: 600,
     textAlign: 'center',
     padding: '8px 16px',

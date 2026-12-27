@@ -86,7 +86,7 @@ function SupplierCard({ group, text }) {
             {group.phone && (
               <>
                 {', '}
-                <a href={`tel:${group.phone}`}>{group.phone}</a>
+                <a className="tap" href={`tel:${group.phone}`}>{group.phone}</a>
               </>
             )}
           </p>

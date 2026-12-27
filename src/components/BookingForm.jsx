@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   getAdminAddons,
   getAdminBookingProducts,
   getOffers,
   getPublicBookingProducts,
+  getClosedSlots,
   getTakenSlots,
 } from '../api/catalog'
 import { createAdminBooking, updateBooking } from '../api/bookings'
@@ -25,18 +26,17 @@ import {
 import { formatCurrency, toDateKey, toTimeKey } from '../utils/format'
 import { tierAccent } from '../lib/tiers'
 import { useUnsaved } from '../lib/unsaved'
-import { color, font, radius, size } from '../theme'
+import { STATUS_TONE, color, font, inkOn, radius, size, tint } from '../theme'
+import { partyLight } from './BookingRow'
+import FormSteps from './FormSteps'
 import Icon from './Icon'
 import {
   Badge,
   Button,
-  Chip,
-  ChipRow,
   Field,
   InlineError,
   Input,
   Section,
-  Segmented,
   Sheet,
   Stepper,
   TextArea,
@@ -53,11 +53,53 @@ function slotsForDate(dateStr) {
   return day === 0 || day === 6 ? WEEKEND_SLOTS : WEEKDAY_SLOTS
 }
 
+const PARTY_HOURS = 3
+const endOf = (slot) => `${String(Number(slot.slice(0, 2)) + PARTY_HOURS).padStart(2, '0')}${slot.slice(2)}`
+
 const STATUSES = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'in_plan', label: 'In plan' },
-  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'pending', label: 'Pending', icon: 'clock', hint: 'Came in from the website and still needs a decision.' },
+  { key: 'in_plan', label: 'In plan', icon: 'pencil', hint: 'Penciled in. The date is not final yet.' },
+  { key: 'confirmed', label: 'Confirmed', icon: 'check', hint: 'Locked in. The slot is held and the customer has been told.' },
 ]
+
+// In the order they appear, which is the order an error names them in.
+const FIELD_NAMES = {
+  slot: 'time slot',
+  kidAge: 'age',
+  customerName: 'first name',
+  customerLastName: 'last name',
+  customerEmail: 'email',
+  girlsNeeded: 'girls needed',
+}
+
+/** An icon for a menu category. The owner names those, so this reads the name. */
+function categoryLook(name) {
+  const n = name.toLowerCase()
+  if (n.includes('пиц')) return ['pizza', tint.gold]
+  if (n.includes('пија') || n.includes('drink')) return ['cup', tint.cyan]
+  if (n.includes('гриц') || n.includes('snack')) return ['snack', tint.pink]
+  if (n === 'services') return ['camera', tint.purple]
+  return ['fork', tint.lime]
+}
+
+const tierPrice = (t, kids) => (kids <= 15 ? t.priceUnder15 : kids <= 25 ? t.priceUnder25 : t.priceOver25)
+/** What a line already on the booking was sold for. It keeps that price. */
+const agreedPrice = (booking, item) =>
+  booking?.items?.find(
+    (i) => i.billingMode === 'billed' && (item.addonId ? i.addonId === item.addonId : !i.addonId && i.productId === item.productId),
+  )?.unitPrice
+
+/**
+ * A package's price for this booking, by the server's rule: an existing booking
+ * keeps the price it agreed to while package and kids bracket stay the same, and
+ * otherwise pays the price of the day it was made. A new one pays today's.
+ */
+function packagePriceFor(booking, tier, kids) {
+  const variant = kids <= 15 ? 'u15' : kids <= 25 ? 'u25' : 'o25'
+  if (booking && booking.tierId === tier.id && booking.packageVariant === variant && booking.packagePrice != null) return booking.packagePrice
+  return booking?.packagePrices?.[tier.id]?.[variant] ?? tierPrice(tier, kids)
+}
+const priceBand = (kids) => (kids <= 15 ? 'up to 15 kids' : kids <= 25 ? 'up to 25 kids' : 'over 25 kids')
 
 /**
  * Create and edit share one form, because they are the same form: the web admin
@@ -74,7 +116,10 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
   const [tiers, setTiers] = useState([])
   const [catalogue, setCatalogue] = useState([])
   const [isCatalogueReady, setIsCatalogueReady] = useState(false)
-  const [takenSlots, setTakenSlots] = useState([])
+  // null = not known (still asking, or no answer): nothing is then called free.
+  const [takenSlots, setTakenSlots] = useState(null)
+  // Times the owner closed. Customers cannot book them; the owner still can, as on the web.
+  const [closures, setClosures] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState(null)
   const [errs, setErrs] = useState({})
@@ -130,13 +175,14 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
         setCatalogue([
           // Retired goods are excluded: they live in the product catalogue now,
           // so offering both would list every pizza twice.
-          ...services.filter((s) => s.kind === 'service' && s.isActive).map(fromService),
+          ...services.filter((s) => s.kind === 'service' && s.isActive).map((s) => {
+            const service = fromService(s)
+            return { ...service, price: agreedPrice(booking, service) ?? booking?.servicePrices?.[s.id] ?? service.price }
+          }),
           ...products.map((p) =>
             // An edit is charged at the prices of the day the booking was made,
             // so the form shows those rather than today's list price.
-            booking?.productPrices?.[p.productId] != null
-              ? { ...p, price: booking.productPrices[p.productId] }
-              : p,
+            ({ ...p, price: agreedPrice(booking, p) ?? booking?.productPrices?.[p.productId] ?? p.price }),
           ),
         ])
       })
@@ -163,11 +209,15 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
   }, [isEdit, isCatalogueReady]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!form.eventDate) {
-      setTakenSlots([])
-      return
+    setTakenSlots(null)
+    setClosures(null)
+    if (!form.eventDate) return
+    let alive = true // a slow answer for a day already left must not be shown
+    getTakenSlots(form.eventDate).then((s) => alive && setTakenSlots(s)).catch(() => {})
+    getClosedSlots(form.eventDate).then((c) => alive && setClosures(c)).catch(() => {})
+    return () => {
+      alive = false
     }
-    getTakenSlots(form.eventDate).then(setTakenSlots).catch(() => setTakenSlots([]))
   }, [form.eventDate])
 
   function update(patch) {
@@ -186,6 +236,8 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
   const kids = Number(form.kidsCount) || 0
   const selectedTier = tiers.find((t) => t.id === form.tierId) ?? null
   const daySlots = slotsForDate(form.eventDate)
+  const isKnown = takenSlots && closures // only then may a time be called free
+  const closureOf = (slot) => closures?.find((c) => c.slot === null || c.slot === slot)
   const originalSlot = isEdit ? toTimeKey(booking.eventDate) : ''
   const originalDate = isEdit ? toDateKey(booking.eventDate) : ''
 
@@ -232,13 +284,7 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
   const adultsSubtotal = subtotalOf(adultsQty)
 
   const estimate = useMemo(() => {
-    const tierPrice = !selectedTier
-      ? 0
-      : kids <= 15
-        ? selectedTier.priceUnder15
-        : kids <= 25
-          ? selectedTier.priceUnder25
-          : selectedTier.priceOver25
+    const packagePrice = selectedTier ? packagePriceFor(booking, selectedTier, kids) : 0
     // Included pizzas are deliberately absent: the package already paid for them.
     const billed = [kidsQty, adultsQty].reduce(
       (sum, map) =>
@@ -249,7 +295,7 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
         }, 0),
       0,
     )
-    return tierPrice + billed
+    return packagePrice + billed
   }, [selectedTier, kids, catalogue, kidsQty, adultsQty])
 
   function setQty(setter, key, n) {
@@ -290,14 +336,15 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
       e.customerEmail = 'Not a valid email'
     if (form.eventDate && !form.slot) e.slot = 'Choose a time slot'
     setErrs(e)
-    return Object.keys(e).length === 0
+    return Object.keys(FIELD_NAMES).filter((k) => e[k]) // in the order of the form
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError(null)
-    if (!validate()) {
-      setError('Some fields need fixing. They are marked in red.')
+    const wrong = validate()
+    if (wrong.length) {
+      setError(`Check the ${wrong.map((k) => FIELD_NAMES[k]).join(', ')}. ${wrong.length === 1 ? 'It is' : 'They are'} marked in red.`)
       // The button is at the bottom and the fields are not: go to the first one.
       requestAnimationFrame(() => {
         const first = formRef.current?.querySelector('[data-error]')
@@ -362,11 +409,113 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
 
   /* ── Render ──────────────────────────────────────────────────────────────── */
 
+  const has = (...keys) => keys.some((k) => errs[k])
+  const extras = [kidsQty, adultsQty].some((m) => Object.keys(m).length > 0)
+  const steps = [
+    { key: 'when', label: 'When', icon: 'calendar', hue: tint.cyan, done: !!(form.eventDate && form.slot), wrong: has('slot') },
+    { key: 'child', label: 'Child', icon: 'balloon', hue: tint.pink, done: !!form.kidName.trim(), wrong: has('kidAge') },
+    {
+      key: 'customer',
+      label: 'Parent',
+      icon: 'person',
+      hue: tint.blue,
+      done: !!(form.customerName.trim() && form.customerLastName.trim()),
+      wrong: has('customerName', 'customerLastName', 'customerEmail'),
+    },
+    { key: 'party', label: 'Party', icon: 'sparkles', hue: tint.purple, done: !!selectedTier && pizzaComplete, wrong: has('girlsNeeded') },
+    { key: 'food', label: 'Extras', icon: 'pizza', hue: tint.gold, done: extras },
+    { key: 'status', label: 'Status', icon: 'flag', hue: tint.lime },
+  ]
+
+  const status = STATUSES.find((s) => s.key === form.status)
+  const summary = [
+    selectedTier?.name,
+    form.eventDate &&
+      new Date(`${form.eventDate}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + (form.slot ? ` ${form.slot}` : ''),
+  ].filter(Boolean)
+
   return (
     <>
       <form ref={formRef} style={styles.form} onSubmit={handleSubmit} noValidate>
+        <FormSteps steps={steps} formRef={formRef} />
+
         <div style={styles.container}>
-        <Section title="Customer">
+        <Section title="When" icon="calendar" hue={tint.cyan} data-step="when">
+          <DayStrip value={form.eventDate} onPick={(eventDate) => update({ eventDate, slot: '' })} />
+          <Field label="Event date">
+            <Input
+              type="date"
+              icon="calendar"
+              value={form.eventDate}
+              onChange={(e) => update({ eventDate: e.target.value, slot: '' })}
+            />
+          </Field>
+
+          {form.eventDate && (
+            <Field label="Time slot" error={errs.slot}>
+              <div style={styles.slots}>
+                {daySlots.map((slot) => {
+                  // The booking's own slot reads as taken on its own day — it is
+                  // taken, by this booking — so it must stay selectable.
+                  const isOwn = isEdit && slot === originalSlot && form.eventDate === originalDate
+                  const taken = !!takenSlots?.includes(slot) && !isOwn
+                  const closed = !taken && !!closureOf(slot)
+                  const active = form.slot === slot
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      className="pressable"
+                      aria-pressed={active}
+                      disabled={taken}
+                      onClick={() => update({ slot })}
+                      style={{ ...styles.slot, ...(active ? styles.on : {}), ...(taken ? styles.slotTaken : {}) }}
+                    >
+                      <span style={styles.slotTime}>{slot}</span>
+                      <span style={{ ...styles.slotNote, color: active ? 'inherit' : taken ? color.danger : closed ? color.warning : isKnown ? color.success : color.muted }}>
+                        {taken ? 'Booked' : isOwn ? 'Current' : closed ? 'Closed' : isKnown ? 'Free' : `to ${endOf(slot)}`}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              {form.slot && closureOf(form.slot) && !(form.slot === originalSlot && form.eventDate === originalDate) && (
+                <p style={styles.warn}>
+                  You closed this time{closureOf(form.slot).reason ? ` (${closureOf(form.slot).reason})` : ''}. You can still save the booking.
+                </p>
+              )}
+              {daySlots.length > 0 && daySlots.every((s) => takenSlots?.includes(s)) && (
+                <p style={styles.warn}>Every slot on this day is already booked.</p>
+              )}
+            </Field>
+          )}
+        </Section>
+
+        <Section title="Birthday child" icon="balloon" hue={tint.pink} data-step="child">
+          <div style={styles.row}>
+            <div style={{ flex: 2, minWidth: 0 }}>
+              <Field label="Name">
+                <Input
+                  icon="smile"
+                  value={form.kidName}
+                  placeholder="Marko"
+                  onChange={(e) => update({ kidName: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Turning" error={errs.kidAge}>
+              <Input
+                inputMode="numeric"
+                value={form.kidAge}
+                invalid={!!errs.kidAge}
+                placeholder="7"
+                onChange={(e) => update({ kidAge: e.target.value })}
+              />
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="Parent" icon="person" hue={tint.blue} data-step="customer">
           <div style={styles.row}>
             <Field label="First name" error={errs.customerName}>
               <Input
@@ -389,6 +538,7 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
             <Input
               type="tel"
               inputMode="tel"
+              icon="phone"
               value={form.customerPhone}
               placeholder="+389 70 123 456"
               onChange={(e) => update({ customerPhone: e.target.value })}
@@ -398,6 +548,7 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
             <Input
               type="email"
               inputMode="email"
+              icon="mail"
               autoCapitalize="none"
               value={form.customerEmail}
               invalid={!!errs.customerEmail}
@@ -407,125 +558,60 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
           </Field>
         </Section>
 
-        <Section title="Birthday child">
-          <div style={styles.row}>
-            <Field label="Name" hint="Whose birthday it is">
-              <Input
-                value={form.kidName}
-                placeholder="Marko"
-                onChange={(e) => update({ kidName: e.target.value })}
-              />
-            </Field>
-            <Field label="Turning" error={errs.kidAge}>
-              <Input
-                inputMode="numeric"
-                value={form.kidAge}
-                invalid={!!errs.kidAge}
-                placeholder="7"
-                onChange={(e) => update({ kidAge: e.target.value })}
-              />
-            </Field>
-          </div>
+        <Section title="Party size" icon="people" hue={tint.lime} data-step="party">
+          <CountRow
+            icon="balloon"
+            hue={tint.pink}
+            label="Kids"
+            hint={`Priced as ${priceBand(kids)}`}
+            value={form.kidsCount}
+            onChange={(kidsCount) => update({ kidsCount })}
+          />
+          <CountRow icon="person" hue={tint.blue} label="Adults" value={form.adultsCount} onChange={(adultsCount) => update({ adultsCount })} />
+          {/* Blank is an answer of its own here: the owner has not decided yet. */}
+          <CountRow
+            icon="people"
+            hue={tint.purple}
+            label="Girls needed"
+            hint="From the team, 0 to 10"
+            value={form.girlsNeeded}
+            max={10}
+            canBeBlank
+            error={errs.girlsNeeded}
+            onChange={(girlsNeeded) => update({ girlsNeeded })}
+          />
         </Section>
 
-        <Section title="Date & time">
-          <Field label="Event date">
-            <Input
-              type="date"
-              value={form.eventDate}
-              onChange={(e) => update({ eventDate: e.target.value, slot: '' })}
-            />
-          </Field>
-
-          {form.eventDate && (
-            <Field label="Time slot" error={errs.slot}>
-              <ChipRow>
-                {daySlots.map((slot) => {
-                  // The booking's own slot reads as taken on its own day — it is
-                  // taken, by this booking — so it must stay selectable.
-                  const isOwn = isEdit && slot === originalSlot && form.eventDate === originalDate
-                  const taken = takenSlots.includes(slot) && !isOwn
-                  return (
-                    <Chip
-                      key={slot}
-                      active={form.slot === slot}
-                      disabled={taken}
-                      onClick={() => update({ slot })}
-                    >
-                      {slot}
-                      {taken ? ' booked' : ''}
-                    </Chip>
-                  )
-                })}
-              </ChipRow>
-              {daySlots.length > 0 && daySlots.every((s) => takenSlots.includes(s)) && (
-                <p style={styles.warn}>Every slot on this day is already booked.</p>
-              )}
-            </Field>
-          )}
-        </Section>
-
-        <Section title="Party size">
-          <div style={styles.row}>
-            <Field label="Kids">
-              <Input
-                inputMode="numeric"
-                value={form.kidsCount}
-                onChange={(e) => update({ kidsCount: e.target.value })}
-              />
-            </Field>
-            <Field label="Adults">
-              <Input
-                inputMode="numeric"
-                value={form.adultsCount}
-                onChange={(e) => update({ adultsCount: e.target.value })}
-              />
-            </Field>
-            <Field label="Girls needed" error={errs.girlsNeeded}>
-              <Input
-                inputMode="numeric"
-                value={form.girlsNeeded}
-                invalid={!!errs.girlsNeeded}
-                placeholder="Not set"
-                onChange={(e) => update({ girlsNeeded: e.target.value })}
-              />
-            </Field>
-          </div>
-        </Section>
-
-        <Section title="Package">
-          <ChipRow>
+        <Section title="Package" icon="sparkles" hue={tint.purple}>
+          <div style={styles.tiers}>
             {tiers.map((t) => {
               const active = form.tierId === t.id
+              const accent = tierAccent(t.colorHex)
+              const covers = (t.amenities ?? []).map((a) => a.amenityName).join(', ')
               return (
-                <Chip
+                <button
                   key={t.id}
-                  active={active}
+                  type="button"
+                  className={active ? 'pressable party-light' : 'pressable'}
+                  aria-pressed={active}
                   onClick={() => {
                     update({ tierId: active ? null : t.id })
                     if (!isEdit) setPizzaQtyMap({})
                   }}
-                  hex={tierAccent(t.colorHex)}
+                  style={{ ...styles.tier, ...(active ? { ...partyLight(accent), boxShadow: `inset 0 0 0 2px ${accent}` } : {}) }}
                 >
-                  {t.name}
-                </Chip>
+                  <span style={{ ...styles.tierMark, background: accent, color: inkOn(accent) }}>
+                    {active && <Icon name="check" size={16} strokeWidth={3} className="pop" />}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={styles.tierName}>{t.name}</span>
+                    {covers && <span style={styles.tierCovers}>{covers}</span>}
+                  </span>
+                  <span style={styles.tierPrice}>{formatCurrency(packagePriceFor(booking, t, kids))}</span>
+                </button>
               )
             })}
-          </ChipRow>
-          {selectedTier && (
-            <p style={styles.tierPrice}>
-              {kids <= 15 ? 'Up to 15 kids' : kids <= 25 ? 'Up to 25 kids' : 'Over 25 kids'} ·{' '}
-              <b>
-                {formatCurrency(
-                  kids <= 15
-                    ? selectedTier.priceUnder15
-                    : kids <= 25
-                      ? selectedTier.priceUnder25
-                      : selectedTier.priceOver25,
-                )}
-              </b>
-            </p>
-          )}
+          </div>
 
           {/* The kids' free pizzas belong to the package, so they are picked right
               here. Always offered when editing, so an admin can correct the
@@ -537,7 +623,7 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
           )}
           {allPizzaTypes.length > 0 && (tierIncludesPizza || isEdit) && (
             <button type="button" className="cell-button bleed" style={styles.pizzaButton} onClick={() => setShowPizza(true)}>
-              <Icon name="pizza" size={22} strokeWidth={1.9} style={{ color: color.muted }} />
+              <IconTile name="pizza" hue={tint.gold} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={styles.pizzaTitle}>Included pizzas</p>
                 <p style={styles.pizzaSub}>
@@ -562,7 +648,10 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
             product in the catalogue carries audience 'adults'. */}
 
         <Section
-          title="For the kids"
+          title="Extras for the kids"
+          icon="smile"
+          hue={tint.pink}
+          data-step="food"
           action={
             kidsSubtotal > 0 ? <span style={font.headline}>{formatCurrency(kidsSubtotal)}</span> : null
           }
@@ -589,7 +678,9 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
         </Section>
 
         <Section
-          title="For the adults"
+          title="Extras for the adults"
+          icon="cup"
+          hue={tint.gold}
           action={
             adultsSubtotal > 0 ? <span style={font.headline}>{formatCurrency(adultsSubtotal)}</span> : null
           }
@@ -606,18 +697,34 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
           {adultsGroups.length === 0 && <p style={styles.hint}>No orderable products in the catalogue.</p>}
         </Section>
 
-        <Section title="Status">
-          <Segmented options={STATUSES} value={form.status} onChange={(status) => update({ status })} />
-          <p style={styles.hint}>
-            {form.status === 'confirmed'
-              ? 'Locked in. The slot is held and the customer has been told.'
-              : form.status === 'in_plan'
-                ? 'Penciled in. The date is not final yet.'
-                : 'Came in from the website and still needs a decision.'}
-          </p>
+        <Section title="Status" icon="flag" hue={tint.lime} data-step="status">
+          <div style={styles.statuses} role="radiogroup" aria-label="Status">
+            {STATUSES.map((o) => {
+              const active = form.status === o.key
+              const tone = STATUS_TONE[o.key]
+              return (
+                <button
+                  key={o.key}
+                  type="button"
+                  className="pressable"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => update({ status: o.key })}
+                  style={{
+                    ...styles.status,
+                    ...(active ? { color: color[tone], background: color[`${tone}Soft`], boxShadow: `inset 0 0 0 2px ${color[tone]}` } : {}),
+                  }}
+                >
+                  <Icon name={o.icon} size={22} strokeWidth={2.2} />
+                  {o.label}
+                </button>
+              )
+            })}
+          </div>
+          <p style={styles.hint}>{status?.hint}</p>
         </Section>
 
-        <Section title="Notes">
+        <Section title="Notes" icon="note" hue={tint.gold}>
           <TextArea
             value={form.notes}
             placeholder="Any special requests…"
@@ -633,8 +740,10 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
           <InlineError style={{ marginBottom: 10 }}>{error}</InlineError>
           <div style={styles.footerRow}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={font.footnote}>Estimated total</p>
-              <p style={font.title2}>{formatCurrency(estimate)}</p>
+              <p style={styles.summary}>{summary.join(' · ') || 'Estimated total'}</p>
+              <p style={font.title2} aria-label={`Estimated total ${formatCurrency(estimate)}`}>
+                <span key={estimate} className="tick">{formatCurrency(estimate)}</span>
+              </p>
             </div>
             <Button type="submit" disabled={isSaving}>
               {isSaving ? 'Saving…' : isEdit ? 'Save changes' : 'Create booking'}
@@ -667,7 +776,15 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
           >
             {pizzaComplete
               ? 'All pizzas chosen'
-              : `${pizzaChosen} of ${pizzaAllowance} chosen · ${pizzaAllowance - pizzaChosen} left`}
+              : `${pizzaChosen} of ${pizzaAllowance} chosen, ${pizzaAllowance - pizzaChosen} left`}
+            {/* One mark per pizza, filling up as they are picked. */}
+            {pizzaAllowance > 0 && pizzaAllowance <= 14 && (
+              <span style={styles.pizzaDots} aria-hidden="true">
+                {Array.from({ length: pizzaAllowance }, (_, n) => (
+                  <Icon key={n} name="pizza" size={20} strokeWidth={2} style={{ opacity: n < pizzaChosen ? 1 : 0.28 }} />
+                ))}
+              </span>
+            )}
           </div>
 
           {allPizzaTypes.map((p) => {
@@ -692,19 +809,143 @@ export default function BookingForm({ booking, initialDate, onSaved }) {
   )
 }
 
-/** One catalogue category and its orderable rows. */
-function ItemGroup({ category, items, qty, onChange }) {
+const DAYS_AHEAD = 28
+
+/** The next four weeks, one tap each. Anything further is the date field below. */
+function DayStrip({ value, onPick }) {
+  const strip = useRef(null)
+  const days = useMemo(() => {
+    const now = new Date()
+    return Array.from({ length: DAYS_AHEAD }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i))
+  }, [])
+  useEffect(() => {
+    const el = strip.current
+    const on = el?.querySelector('[aria-pressed="true"]')
+    if (on) el.scrollTo({ left: Math.max(0, on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2) })
+  }, [value])
+
   return (
-    <div className="cell-list">
-      <p style={styles.groupTitle}>{category}</p>
-      {items.map((item) => (
-        <ItemRow
-          key={item.key}
-          item={item}
-          qty={qty[item.key] ?? 0}
-          onChange={(n) => onChange(item.key, n)}
+    <div ref={strip} className="no-scrollbar bleed" style={styles.strip} role="group" aria-label="Pick a day">
+      {days.map((d, i) => {
+        const key = toDateKey(d)
+        const active = key === value
+        const weekend = d.getDay() === 0 || d.getDay() === 6
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={active}
+            aria-label={d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            // Picking the day again must not clear the time already chosen for it.
+            onClick={() => !active && onPick(key)}
+            style={{ ...styles.day, ...(active ? styles.on : {}) }}
+          >
+            <span style={{ ...styles.dayName, color: active ? 'inherit' : weekend ? tint.pink : color.muted }}>
+              {i === 0 ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short' })}
+            </span>
+            <span style={styles.dayNumber}>{d.getDate()}</span>
+            <span style={{ ...styles.dayName, color: active ? 'inherit' : color.muted }}>{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function IconTile({ name, hue }) {
+  return (
+    <span style={{ ...styles.tile, color: hue, background: `color-mix(in srgb, ${hue} 18%, transparent)` }}>
+      <Icon name={name} size={20} strokeWidth={2} />
+    </span>
+  )
+}
+
+/**
+ * How many, by tapping or typing. The value stays the text that was typed, so a
+ * half-cleared field is not turned into a zero. With `canBeBlank`, going below
+ * zero clears it to "Not set".
+ */
+function CountRow({ icon, hue, label, hint, value, max = Infinity, canBeBlank, error, onChange }) {
+  const id = useId()
+  const isBlank = String(value).trim() === ''
+  const n = Number(value) || 0
+  const canLess = n > 0 || (canBeBlank && !isBlank)
+  return (
+    <div className="ios-row" style={styles.count} data-error={error ? '' : undefined}>
+      <IconTile name={icon} hue={hue} />
+      <label htmlFor={id} style={{ flex: 1, minWidth: 0 }}>
+        <span style={styles.countLabel}>{label}</span>
+        {(error || hint) && <span style={{ ...styles.countHint, ...(error ? { color: color.danger, fontWeight: 600 } : {}) }}>{error || hint}</span>}
+      </label>
+      <div style={styles.counter}>
+        <button
+          type="button"
+          aria-label={`Fewer: ${label}`}
+          disabled={!canLess}
+          onClick={() => onChange(n > 0 ? String(n - 1) : '')}
+          style={{ ...styles.counterButton, ...(canLess ? {} : { color: color.faint }) }}
+        >
+          <Icon name="minus" size={18} strokeWidth={2.4} />
+        </button>
+        <input
+          id={id}
+          className="field"
+          inputMode="numeric"
+          value={value}
+          placeholder={canBeBlank ? 'Not set' : '0'}
+          aria-invalid={error ? true : undefined}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ ...styles.counterInput, ...(isBlank && canBeBlank ? { fontSize: size.small, fontWeight: 500 } : {}) }}
         />
-      ))}
+        <button
+          type="button"
+          aria-label={`More: ${label}`}
+          disabled={n >= max}
+          onClick={() => onChange(String(n + 1))}
+          style={{ ...styles.counterButton, color: n >= max ? color.faint : color.primary }}
+        >
+          <Icon name="plus" size={18} strokeWidth={2.4} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * One catalogue category. Folded, it still says what was chosen from it, so the
+ * whole order can be read without opening anything.
+ */
+function ItemGroup({ category, items, qty, onChange }) {
+  const [open, setOpen] = useState(null) // null = nobody has touched it yet
+  const chosen = items.filter((i) => qty[i.key] > 0)
+  const isOpen = open ?? items.length <= 3
+  const count = chosen.reduce((n, i) => n + qty[i.key], 0)
+  const [icon, hue] = categoryLook(category)
+  return (
+    <div style={styles.group}>
+      <button type="button" className="cell-button bleed" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} style={styles.groupHead}>
+        <IconTile name={icon} hue={hue} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={styles.countLabel}>{category}</span>
+          <span style={{ ...styles.countHint, ...(count ? { color: color.text } : {}) }}>
+            {count ? chosen.map((i) => `${qty[i.key]}× ${i.name}`).join(', ') : `${items.length} to choose from`}
+          </span>
+        </span>
+        <Icon name="chevronDown" size={18} strokeWidth={2.4} className="turn" style={{ color: color.muted, transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+      </button>
+      {isOpen && (
+        <div className="cell-list">
+          {items.map((item) => (
+            <ItemRow
+              key={item.key}
+              item={item}
+              qty={qty[item.key] ?? 0}
+              onChange={(n) => onChange(item.key, n)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -714,25 +955,21 @@ function ItemRow({ item, qty, onChange }) {
   return (
     <div style={styles.itemRow}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ ...styles.itemName, ...(selected ? { fontWeight: 600 } : {}) }}>
-          {selected && (
-            <Icon
-              name="check"
-              size={13}
-              strokeWidth={3}
-              style={{ display: 'inline', verticalAlign: '-1px', marginRight: 5, color: color.primary }}
-            />
-          )}
-          {item.name}
-        </p>
+        <p style={{ ...styles.itemName, ...(selected ? { fontWeight: 600 } : {}) }}>{item.name}</p>
         <p style={styles.itemPrice}>
           {formatCurrency(item.price)}
           {item.description ? ` · ${item.description}` : ''}
-          {/* The line total only appears once it means something. */}
-          {selected ? `, ${formatCurrency(item.price * qty)} in total` : ''}
+          {/* The line total only appears once it says something new. */}
+          {qty > 1 ? <b style={{ color: color.text }}>{` · ${formatCurrency(item.price * qty)}`}</b> : ''}
         </p>
       </div>
-      <Stepper value={qty} onChange={onChange} />
+      {selected ? (
+        <Stepper value={qty} onChange={onChange} />
+      ) : (
+        <button type="button" className="pressable" aria-label={`Add ${item.name}`} onClick={() => onChange(1)} style={styles.add}>
+          <Icon name="plus" size={18} strokeWidth={2.4} />
+        </button>
+      )}
     </div>
   )
 }
@@ -744,7 +981,87 @@ const styles = {
   hint: { ...font.footnote },
   warn: { ...font.footnote, color: color.warning, marginTop: 8, fontWeight: 600 },
 
-  tierPrice: { ...font.subhead },
+  on: { background: color.cta, color: color.onPrimary },
+  summary: { ...font.footnote, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+
+  strip: { position: 'relative', display: 'flex', gap: 8, overflowX: 'auto', padding: '0 16px' },
+  day: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 58,
+    minHeight: 76,
+    padding: '0 6px',
+    flexShrink: 0,
+    border: 'none',
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
+    color: color.text,
+  },
+  dayName: { fontSize: size.caption, lineHeight: '16px', fontWeight: 600 },
+  dayNumber: { fontSize: size.title, lineHeight: '25px', fontWeight: 700 },
+
+  slots: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
+  slot: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '0 8px',
+    minHeight: 54,
+    padding: '6px 14px',
+    border: 'none',
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
+    color: color.text,
+  },
+  slotTaken: { color: color.muted, background: 'transparent', boxShadow: `inset 0 0 0 1px ${color.border}` },
+  slotTime: { fontSize: size.title, fontWeight: 700 },
+  slotNote: { fontSize: size.small, fontWeight: 600 },
+
+  tiers: { display: 'flex', flexDirection: 'column', gap: 8 },
+  tier: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 64,
+    padding: '10px 14px',
+    textAlign: 'left',
+    border: 'none',
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
+    color: color.text,
+  },
+  tierMark: { width: 28, height: 28, borderRadius: radius.pill, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  tierName: { ...font.headline, display: 'block' },
+  tierCovers: { ...font.footnote, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' },
+  tierPrice: { ...font.headline, whiteSpace: 'nowrap' },
+
+  tile: { width: 38, height: 38, borderRadius: radius.md, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  count: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '8px 0' },
+  countLabel: { ...font.headline, display: 'block' },
+  countHint: { ...font.footnote, display: 'block' },
+  counter: { display: 'flex', alignItems: 'center', flexShrink: 0, background: color.surfaceMuted, borderRadius: radius.pill },
+  counterButton: { width: 44, height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'none', color: color.text },
+  counterInput: { width: 58, height: 46, padding: 0, textAlign: 'center', fontSize: size.body, fontWeight: 700, color: color.text, background: 'none', border: 'none', borderRadius: radius.sm },
+
+  statuses: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
+  status: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 76,
+    padding: '8px 2px',
+    border: 'none',
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
+    color: color.muted,
+    fontSize: size.small,
+    fontWeight: 600,
+  },
 
   pizzaHint: { ...font.subhead },
   pizzaButton: {
@@ -761,6 +1078,7 @@ const styles = {
   },
   pizzaTitle: { ...font.headline },
   pizzaSub: { ...font.footnote },
+  pizzaDots: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   pizzaStatus: { padding: '10px 12px', borderRadius: radius.md, fontSize: size.callout, fontWeight: 600 },
   pizzaRow: {
     display: 'flex',
@@ -774,7 +1092,9 @@ const styles = {
   pizzaName: { ...font.body },
 
   itemRow: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '8px 0' },
-  groupTitle: { ...font.overline, padding: '8px 0' },
+  group: { margin: 0 },
+  groupHead: { display: 'flex', alignItems: 'center', gap: 12, width: 'calc(100% + 32px)', minHeight: 60, padding: '8px 16px', textAlign: 'left', background: 'transparent', border: 'none', color: color.text },
+  add: { width: 46, height: 46, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: 'none', borderRadius: radius.pill, background: color.surfaceMuted, color: color.primary },
   itemName: { ...font.body },
   itemPrice: { ...font.footnote },
 

@@ -9,6 +9,7 @@ import {
 } from '../api/staff'
 import { useAuth } from '../contexts/AuthContext'
 import {
+  PLAN_KIND_MK,
   TIME_OFF_KINDS_MK,
   TIME_OFF_TONE,
   WEEKDAYS_SHORT_MK,
@@ -24,6 +25,8 @@ import {
   timeOf,
   whenMk,
 } from '../lib/staffMk'
+import { DAY_KINDS, dayKind } from '../lib/pay'
+import { usePullRefresh } from '../lib/refresh'
 import Header from '../components/Header'
 import Icon from '../components/Icon'
 import { partyLight } from '../components/BookingRow'
@@ -101,6 +104,7 @@ export default function MyWorkScreen() {
   }, [year, month]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => Promise.all([loadProfile(), loadMonth()])
+  usePullRefresh(refresh)
 
   function stepMonth(delta) {
     const d = new Date(year, month - 1 + delta, 1)
@@ -243,6 +247,8 @@ export default function MyWorkScreen() {
 
         {/* ── Hours ─────────────────────────────────────────── */}
         {monthData ? <Hours data={monthData} workedCount={workedCount} /> : !error && <SkeletonList count={2} />}
+
+        {monthData?.plan && <Plan plan={monthData.plan} />}
 
         <Segmented options={tabs} value={tab} onChange={setTab} />
 
@@ -397,6 +403,52 @@ function Hours({ data, workedCount }) {
   )
 }
 
+/**
+ * "Basic + birthdays", counted in birthdays: how many the basic salary covers and
+ * which ones are past it. No amounts, because the server sends none to staff.
+ */
+function Plan({ plan }) {
+  const extra = plan.extraRegular + plan.extraSunday + plan.extraHoliday
+  const reached = plan.remainingToBasic === 0
+  const pct = plan.includedBirthdays > 0 ? Math.min(100, (plan.coveredCount / plan.includedBirthdays) * 100) : 100
+  const boxes = [
+    [DAY_KINDS[0], 'Обичен ден', plan.extraRegular],
+    [DAY_KINDS[1], 'Недела', plan.extraSunday],
+    [DAY_KINDS[2], 'Празник', plan.extraHoliday],
+  ]
+  return (
+    <section style={styles.plan}>
+      <div style={styles.offHead}>
+        <p style={font.headline}>Основна плата</p>
+        <p style={font.title2}>
+          {plan.totalCount} <span style={font.subhead}>/ {plan.includedBirthdays}</span>
+        </p>
+      </div>
+      <div style={styles.planTrack}>
+        <div className="grow" style={{ height: '100%', width: `${pct}%`, borderRadius: radius.pill, background: reached ? color.success : color.primary }} />
+      </div>
+      <p style={font.body}>
+        {!reached
+          ? `Уште ${birthdaysMk(plan.remainingToBasic)} до основната плата.`
+          : extra > 0
+            ? `Основната е исполнета. Имаш ${birthdaysMk(extra)} над основната, што се плаќаат дополнително.`
+            : 'Основната е исполнета. Секој следен роденден се плаќа дополнително.'}
+      </p>
+      {extra > 0 && (
+        <div style={styles.planBoxes}>
+          {boxes.map(([kind, label, n]) => (
+            <div key={kind.key} style={{ ...styles.planBox, background: `color-mix(in srgb, ${kind.hue} 16%, transparent)` }}>
+              <p style={{ ...font.title2, color: kind.hue }}>{n}</p>
+              <p style={font.footnote}>{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {extra > plan.extraDone && <p style={font.footnote}>Од дополнителните, {plan.extraDone} се одработени, а {extra - plan.extraDone} се закажани.</p>}
+    </section>
+  )
+}
+
 function HoursRow({ label, value, sub }) {
   return (
     <div style={styles.hoursRow}>
@@ -472,6 +524,13 @@ function Birthday({ b, accent, shiftHours, busy, isNext, onTake, onDrop }) {
           </p>
         </div>
       </div>
+
+      {b.isMine && b.planKind && (
+        <p style={{ ...font.subhead, color: b.planKind === 'covered' ? color.muted : dayKind(b.planKind).hue, fontWeight: 600 }}>
+          {PLAN_KIND_MK[b.planKind]}
+          {b.holidayName ? ` · ${b.holidayName}` : ''}
+        </p>
+      )}
 
       {b.clashesWithTimeOff && (
         <Callout tone={b.isMine ? 'danger' : 'warning'}>
@@ -646,6 +705,11 @@ const styles = {
 
   hoursRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0' },
   hoursValue: { ...font.title1, flexShrink: 0 },
+
+  plan: { display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: radius.lg, background: color.surface },
+  planTrack: { height: 8, borderRadius: radius.pill, background: 'var(--track)', overflow: 'hidden' },
+  planBoxes: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
+  planBox: { padding: '8px 4px', borderRadius: radius.md, textAlign: 'center' },
 
   birthday: { display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 0' },
   head: { display: 'flex', gap: 14 },

@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { generatePayroll, getPayroll, postPayroll } from '../api/payroll'
 import { getStaffCalendar, getStaffHours, getTimeOff, reviewTimeOff } from '../api/staff'
-import { formatLongDate, formatTime } from '../utils/format'
+import { formatCurrency, formatLongDate, formatTime } from '../utils/format'
+import { DAY_KINDS, COVERED, fixPayslip, payTypeLabel, payslipFix, planExtras, planTotal } from '../lib/pay'
 import { TIME_OFF_TONE, parseDay } from '../lib/staffMk'
+import { usePullRefresh } from '../lib/refresh'
 import Header from '../components/Header'
 import CrewSheet from '../components/CrewSheet'
+import Icon from '../components/Icon'
+import { PayslipSheet, PersonPaySheet, PlanStrip } from '../components/PaySheets'
 import { partyBar } from '../components/BookingRow'
 import { toast } from '../lib/toast'
 import { useTierColors } from '../lib/tiers'
@@ -27,6 +32,7 @@ import { color, font, radius, size } from '../theme'
 const VIEWS = [
   { key: 'crew', label: 'Crew' },
   { key: 'hours', label: 'Hours' },
+  { key: 'pay', label: 'Pay' },
   { key: 'time-off', label: 'Days off' },
 ]
 
@@ -49,9 +55,9 @@ const hours = (n) => `${Math.round((n ?? 0) * 10) / 10} h`
 
 /**
  * The owner's staff tools on the phone — the parts of the web's Staff section
- * worth having on the go: who works which party, everyone's hours for the month,
- * and the days-off queue. Team management and payroll stay on the web, where
- * the forms have room. In English, like the rest of the owner's screens.
+ * worth having on the go: who works which party, everyone's hours and what they
+ * come to, the month's payslips, and the days-off queue. Team management and the
+ * pay rules stay on the web. In English, like the rest of the owner's screens.
  */
 export default function StaffScreen() {
   const [view, setView] = useState('crew')
@@ -94,6 +100,7 @@ export default function StaffScreen() {
 
         {view === 'crew' && <CrewView year={year} month={month} />}
         {view === 'hours' && <HoursView year={year} month={month} />}
+        {view === 'pay' && <PayView year={year} month={month} />}
         {view === 'time-off' && <TimeOffView onCountChange={setPendingCount} />}
       </div>
     </div>
@@ -118,6 +125,8 @@ function CrewView({ year, month }) {
       setError(err.message)
     }
   }
+
+  usePullRefresh(load)
 
   useEffect(() => {
     setData(null)
@@ -237,33 +246,73 @@ function EventRow({ e, short, past, accent, onClick }) {
   )
 }
 
-/* ── Hours: each person's month ─────────────────────────────────────────────── */
+/* ── Hours: each person's month, and what it pays ───────────────────────────── */
 
 function HoursView({ year, month }) {
   const [data, setData] = useState(null)
+  const [payroll, setPayroll] = useState(null) // null = not known, so nothing is said about payslips
   const [error, setError] = useState(null)
+  const [person, setPerson] = useState(null)
+  const [slip, setSlip] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const shown = useRef('')
+  shown.current = `${year}-${month}`
 
   async function load() {
+    const asked = `${year}-${month}`
     setError(null)
     try {
-      setData(await getStaffHours(year, month))
+      const [hoursData, pay] = await Promise.all([getStaffHours(year, month), getPayroll(year, month).catch(() => null)])
+      if (shown.current !== asked) return // another month was opened meanwhile
+      setData(hoursData)
+      setPayroll(pay)
     } catch (err) {
-      setError(err.message)
+      if (shown.current === asked) setError(err.message)
     }
   }
 
+  usePullRefresh(load)
+
   useEffect(() => {
     setData(null)
+    setPayroll(null)
     load()
   }, [year, month]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!data) return <SkeletonList count={4} />
 
+  const slipOf = (p) => payroll?.paychecks.find((s) => s.userId === p.userId) ?? null
+  const planned = data.people.filter((p) => p.plan)
+  const teamNet = planned.reduce((n, p) => n + planTotal(p.plan), 0)
+  const missing = payroll ? data.people.filter((p) => !slipOf(p)).length : 0
+  // Unpaid ones that no longer agree with the calendar. One with bonuses is left
+  // for its own sheet, because replacing it would drop them.
+  const fixes = data.people
+    .map((p) => ({ slip: slipOf(p), fix: payslipFix(slipOf(p), p.plan) }))
+    .filter((f) => f.fix && !f.slip.isPaid && (f.fix === 'recount' || !f.slip.lines?.length))
+  const toSave = missing + fixes.length
+
+  async function saveAll() {
+    const redo = fixes.filter((f) => f.fix === 'redo').length
+    if (redo && !confirm(`${redo} ${redo === 1 ? 'payslip was' : 'payslips were'} made with other pay rules and will be replaced. Continue?`)) return
+    setBusy(true)
+    try {
+      if (missing) await generatePayroll(year, month)
+      for (const f of fixes) await fixPayslip(f.slip, f.fix)
+      toast(`Payslips saved: ${missing} new, ${fixes.length} updated`, 'success')
+    } catch (err) {
+      toast(err.message)
+    }
+    await load()
+    setBusy(false)
+  }
+
   return (
     <>
       <Summary
         items={[
+          ...(planned.length ? [{ value: formatCurrency(teamNet), label: 'team pay, neto' }] : []),
           { value: data.birthdayCount, label: `parties, ${hours(data.shiftHours)} each` },
           { value: hours(data.neededHours), label: 'needed' },
           ...(data.weekendBirthdayCount != null ? [{ value: data.weekendBirthdayCount, label: 'on weekends' }] : []),
@@ -271,64 +320,238 @@ function HoursView({ year, month }) {
         ]}
       />
 
-      {data.people.length === 0 ? (
-          <EmptyState icon="people" title="Nobody on the team yet" />
-      ) : (
-        <div className="cell-list">
-          {data.people.map((p) => {
-            const target = p.targetHours > 0 ? p.targetHours : null
-            const pct = target ? Math.min(100, (p.assignedHours / target) * 100) : 0
-            const over = p.freeHours != null && p.freeHours < 0
-            return (
-              <div key={p.userId} style={styles.person}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Avatar name={p.fullName} hex={p.colorHex} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={font.headline}>{p.fullName}</p>
-                    <p style={font.footnote}>
-                      {p.weeklyHours > 0 ? `${hours(p.weeklyHours)} a week` : 'No set hours'}
-                      {p.timeOffDays > 0 ? `, ${dayCount(p.timeOffDays)} off` : ''}
-                    </p>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <p style={font.title3}>{hours(p.assignedHours)}</p>
-                    <p style={font.footnote}>{target ? `of ${hours(target)}` : `${p.assignedCount} parties`}</p>
-                  </div>
-                </div>
-                {target && (
-                  <div style={styles.track}>
-                    <div
-                      className="grow"
-                      style={{ ...styles.fill, width: `${pct}%`, background: over ? color.warning : color.primary }}
-                    />
-                  </div>
-                )}
-                <div style={styles.personStats}>
-                  <span>
-                    <b>{p.assignedCount}</b> parties{p.selfAssignedCount ? ` (${p.selfAssignedCount} self)` : ''}
-                  </span>
-                  {p.sundayCount > 0 && (
-                    <span>
-                      <b>{p.sundayCount}</b> on Sunday
-                    </span>
-                  )}
-                  {p.holidayCount > 0 && (
-                    <span>
-                      <b>{p.holidayCount}</b> on a holiday
-                    </span>
-                  )}
-                  {p.freeHours != null && (
-                    <span style={{ color: over ? color.warning : color.muted }}>
-                      <b>{hours(Math.abs(p.freeHours))}</b> {over ? 'over' : 'free'}
-                    </span>
-                  )}
-                  <span>max {hours(p.maxHours)}</span>
-                </div>
-              </div>
-            )
-          })}
+      {toSave > 0 && (
+        <Button full disabled={busy} onClick={saveAll}>
+          {busy ? 'Saving…' : `Save ${toSave} ${toSave === 1 ? 'payslip' : 'payslips'}`}
+        </Button>
+      )}
+
+      {planned.length > 0 && (
+        <div style={styles.legend}>
+          {[COVERED, ...DAY_KINDS].map((k) => (
+            <span key={k.key} style={styles.legendItem}>
+              <span style={{ ...styles.legendDot, background: k.hue }} /> {k.label}
+            </span>
+          ))}
         </div>
       )}
+
+      {data.people.length === 0 ? (
+        <EmptyState icon="people" title="Nobody on the team yet" />
+      ) : (
+        <div className="cell-list bleed">
+          {data.people.map((p) => (
+            <PersonRow key={p.userId} p={p} slip={slipOf(p)} hasPayroll={!!payroll} onClick={() => setPerson(p)} />
+          ))}
+        </div>
+      )}
+
+      {person && (
+        <PersonPaySheet
+          person={data.people.find((p) => p.userId === person.userId) ?? person}
+          slip={slipOf(person)}
+          year={year}
+          month={month}
+          onClose={() => setPerson(null)}
+          onChanged={load}
+          onOpenSlip={(s) => {
+            setPerson(null)
+            setSlip(s)
+          }}
+        />
+      )}
+      {slip && <PayslipSheet slip={slip} onClose={() => setSlip(null)} onChanged={load} />}
+    </>
+  )
+}
+
+function PersonRow({ p, slip, hasPayroll, onClick }) {
+  const target = p.targetHours > 0 ? p.targetHours : null
+  const pct = target ? Math.min(100, (p.assignedHours / target) * 100) : 0
+  const over = p.freeHours != null && p.freeHours < 0
+  const extras = p.plan ? planExtras(p.plan).filter((e) => e.count > 0) : []
+  const state = !hasPayroll
+    ? null
+    : !slip
+      ? { text: 'No payslip', tone: color.muted }
+      : slip.isPaid
+        ? { text: 'Paid', tone: color.success }
+        : payslipFix(slip, p.plan)
+          ? { text: 'Payslip out of date', tone: color.warning }
+          : { text: 'Payslip ready', tone: color.text }
+  return (
+    <button type="button" className="cell-button" style={styles.personButton} onClick={onClick} disabled={!hasPayroll && !p.plan}>
+      <span style={styles.personHead}>
+        <Avatar name={p.fullName} hex={p.colorHex} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ ...font.headline, display: 'block' }}>{p.fullName}</span>
+          <span style={{ ...font.footnote, display: 'block' }}>
+            {p.weeklyHours > 0 ? `${hours(p.weeklyHours)} a week` : 'No set hours'}
+            {p.timeOffDays > 0 ? `, ${dayCount(p.timeOffDays)} off` : ''}
+          </span>
+        </span>
+        <span style={{ textAlign: 'right' }}>
+          <span style={{ ...font.title3, display: 'block' }}>{p.plan ? formatCurrency(planTotal(p.plan)) : hours(p.assignedHours)}</span>
+          {state && <span style={{ ...font.footnote, color: state.tone, fontWeight: 600 }}>{state.text}</span>}
+        </span>
+        <Icon name="chevronRight" size={16} strokeWidth={2.2} style={{ color: color.faint }} />
+      </span>
+
+      {p.plan && (
+        <>
+          <PlanStrip plan={p.plan} />
+          <span style={styles.personStats}>
+            <span>
+              <b>{p.plan.covered}</b> of {p.plan.included} in basic
+            </span>
+            {extras.map((e) => (
+              <span key={e.key}>
+                <b style={{ color: e.hue }}>{e.count}</b> {e.label.toLowerCase()} × {e.rate}
+              </span>
+            ))}
+          </span>
+        </>
+      )}
+
+      {target && (
+        <span style={styles.track}>
+          <span className="grow" style={{ ...styles.fill, display: 'block', width: `${pct}%`, background: over ? color.warning : color.primary }} />
+        </span>
+      )}
+      <span style={styles.personStats}>
+        <span>
+          <b>{hours(p.assignedHours)}</b>{target ? ` of ${hours(target)}` : ''}
+        </span>
+        <span>
+          <b>{p.assignedCount}</b> parties{p.selfAssignedCount ? ` (${p.selfAssignedCount} self)` : ''}
+        </span>
+        {p.sundayCount > 0 && <span><b>{p.sundayCount}</b> on Sunday</span>}
+        {p.holidayCount > 0 && <span><b>{p.holidayCount}</b> on a holiday</span>}
+        {p.freeHours != null && (
+          <span style={{ color: over ? color.warning : color.muted }}>
+            <b>{hours(Math.abs(p.freeHours))}</b> {over ? 'over' : 'free'}
+          </span>
+        )}
+        <span>max {hours(p.maxHours)}</span>
+      </span>
+    </button>
+  )
+}
+
+/* ── Pay: the month's payslips ──────────────────────────────────────────────── */
+
+function PayView({ year, month }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [slip, setSlip] = useState(null)
+  const [busy, setBusy] = useState(null)
+  const shown = useRef('')
+  shown.current = `${year}-${month}`
+
+  async function load() {
+    const asked = `${year}-${month}`
+    setError(null)
+    try {
+      const next = await getPayroll(year, month)
+      if (shown.current === asked) setData(next)
+    } catch (err) {
+      if (shown.current === asked) setError(err.message)
+    }
+  }
+
+  usePullRefresh(load)
+
+  useEffect(() => {
+    setData(null)
+    load()
+  }, [year, month]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function run(name, work, done) {
+    setBusy(name)
+    try {
+      toast(done(await work()), 'success')
+    } catch (err) {
+      toast(err.message)
+    }
+    await load()
+    setBusy(null)
+  }
+
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!data) return <SkeletonList count={4} />
+
+  const { paychecks, missing } = data
+  const create = missing.length > 0 && (
+    <Button
+      full
+      variant={paychecks.length ? 'neutral' : 'primary'}
+      disabled={!!busy}
+      onClick={() => run('create', () => generatePayroll(year, month), () => 'Payslips created')}
+    >
+      {busy === 'create' ? 'Creating…' : `Create ${missing.length} ${missing.length === 1 ? 'payslip' : 'payslips'}`}
+    </Button>
+  )
+
+  return (
+    <>
+      {paychecks.length === 0 ? (
+        <EmptyState
+          icon="people"
+          title="No payslips for this month"
+          detail={missing.length ? `Create one for everybody: ${missing.map((m) => m.fullName).join(', ')}.` : 'Nobody on the team is paid through payroll.'}
+        />
+      ) : (
+        <Summary
+          items={[
+            { value: formatCurrency(data.unpaidTotal), label: 'still to pay', tone: data.unpaidTotal > 0 ? 'warning' : 'success' },
+            { value: formatCurrency(data.netTotal), label: 'neto' },
+            { value: formatCurrency(data.grossTotal), label: 'bruto' },
+          ]}
+        />
+      )}
+
+      {paychecks.length > 0 && data.outOfSyncCount > 0 && (
+        <Callout tone="warning">
+          <p style={{ ...font.body, color: color.text }}>
+            {data.outOfSyncCount} of {paychecks.length} {paychecks.length === 1 ? 'wage' : 'wages'} missing or old in this month’s bills.
+          </p>
+          <Button
+            size="small"
+            style={{ marginTop: 10 }}
+            disabled={!!busy}
+            onClick={() => run('post', () => postPayroll(year, month), (r) => `${formatCurrency(r.postedTotal)} of wages in bills`)}
+          >
+            {busy === 'post' ? 'Adding…' : 'Add wages to bills'}
+          </Button>
+        </Callout>
+      )}
+
+      {paychecks.length > 0 && (
+        <div className="cell-list bleed">
+          {paychecks.map((s) => (
+            <button key={s.id} type="button" className="cell-button" style={styles.slipRow} onClick={() => setSlip(s)}>
+              <Avatar name={s.staffName} hex={s.staffColorHex} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ ...font.headline, display: 'block' }}>{s.staffName}</span>
+                <span style={{ ...font.footnote, display: 'block' }}>
+                  {payTypeLabel(s.payType)}
+                  {s.payType === 'hourly' ? `, ${hours(s.hours)}` : ''}
+                  {s.payType === 'birthday_plan' || s.payType === 'per_event' ? `, ${s.eventsCount} ${s.eventsCount === 1 ? 'birthday' : 'birthdays'}` : ''}
+                </span>
+              </span>
+              <span style={{ textAlign: 'right' }}>
+                <span style={{ ...font.headline, display: 'block' }}>{formatCurrency(s.totalNet)}</span>
+                <span style={{ ...font.footnote, fontWeight: 600, color: s.isPaid ? color.success : color.warning }}>{s.isPaid ? 'Paid' : 'Not paid'}</span>
+              </span>
+              <Icon name="chevronRight" size={16} strokeWidth={2.2} style={{ color: color.faint }} />
+            </button>
+          ))}
+        </div>
+      )}
+      {paychecks.length > 0 && missing.length > 0 && <p style={font.subhead}>No payslip yet: {missing.map((m) => m.fullName).join(', ')}.</p>}
+      {create}
+
+      {slip && <PayslipSheet key={slip.id} slip={slip} onClose={() => setSlip(null)} onChanged={load} />}
     </>
   )
 }
@@ -352,6 +575,8 @@ function TimeOffView({ onCountChange }) {
       setError(err.message)
     }
   }
+
+  usePullRefresh(load)
 
   useEffect(() => {
     setList(null)
@@ -504,7 +729,13 @@ const styles = {
   crew: { ...font.subhead, display: 'block', color: color.text, marginTop: 2 },
 
   person: { display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 0' },
-  track: { height: 6, borderRadius: radius.pill, background: 'var(--track)', overflow: 'hidden' },
+  personButton: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 10, width: '100%', padding: '14px 16px', textAlign: 'left', background: 'transparent', border: 'none', color: color.text },
+  personHead: { display: 'flex', alignItems: 'center', gap: 10 },
+  slipRow: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 68, padding: '10px 16px', textAlign: 'left', background: 'transparent', border: 'none', color: color.text },
+  legend: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', ...font.footnote },
+  legendItem: { display: 'inline-flex', alignItems: 'center', gap: 6 },
+  legendDot: { width: 10, height: 10, borderRadius: radius.pill },
+  track: { display: 'block', height: 6, borderRadius: radius.pill, background: 'var(--track)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill },
   personStats: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', ...font.footnote },
 }

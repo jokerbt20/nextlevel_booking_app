@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { refreshSession, setAuthTokens, setLogoutHandler, setTokensHandler } from '../api/client'
 import { getMe } from '../api/auth'
+import { clearSaved } from '../lib/offline'
 
 const Ctx = createContext(null)
 
@@ -86,6 +87,7 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    clearSaved()
     setAuthTokens(null, null)
     sessionRef.current = null
     persist(null)

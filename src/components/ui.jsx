@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackHandler } from '../lib/backStack'
 import { reducedMotion, useExit } from '../lib/exit'
+import { useFit } from '../lib/fit'
 import { color, font, inkOn, radius, size } from '../theme'
 import Icon from './Icon'
 
@@ -9,13 +10,18 @@ import Icon from './Icon'
 
 /**
  * A titled group: the title sits on the page, its rows in one rounded card. A
- * card never holds another card.
+ * card never holds another card. `icon` and `hue` mark the parts of a long form.
  */
-export function Section({ title, action, footer, children, style }) {
+export function Section({ title, icon, hue, action, footer, children, style, ...rest }) {
   return (
-    <section className="section">
+    <section className="section" {...rest}>
       {(title || action) && (
         <div style={styles.sectionHead}>
+          {icon && (
+            <span style={{ ...styles.sectionIcon, color: hue, background: `color-mix(in srgb, ${hue} 18%, transparent)` }}>
+              <Icon name={icon} size={19} strokeWidth={2.1} />
+            </span>
+          )}
           <h2 style={styles.sectionTitle}>{title}</h2>
           {action && <div style={styles.sectionAction}>{action}</div>}
         </div>
@@ -152,14 +158,21 @@ export function Field({ label, hint, error, children }) {
   )
 }
 
-export function Input({ style, invalid, ...rest }) {
-  return (
+export function Input({ style, invalid, icon, ...rest }) {
+  const input = (
     <input
       className="field"
       aria-invalid={invalid || undefined}
-      style={{ ...styles.input, ...(invalid ? styles.inputInvalid : {}), ...style }}
+      style={{ ...styles.input, ...(icon ? { paddingLeft: 44 } : {}), ...(invalid ? styles.inputInvalid : {}), ...style }}
       {...rest}
     />
+  )
+  if (!icon) return input
+  return (
+    <div style={styles.searchWrap}>
+      {input}
+      <Icon name={icon} size={19} strokeWidth={2} style={styles.searchIcon} />
+    </div>
   )
 }
 
@@ -186,7 +199,7 @@ export function SearchField({ value, onChange, placeholder = 'Search', style }) 
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        style={styles.searchInput}
+        style={{ ...styles.searchInput, ...(value ? {} : { paddingRight: 16 }) }}
       />
       {value && (
         <button type="button" style={styles.searchClear} onClick={() => onChange('')} aria-label="Clear search">
@@ -248,8 +261,11 @@ export function ChipScroller({ label, value, children }) {
 /** Two to four views of the same thing. */
 export function Segmented({ options, value, onChange, style }) {
   const index = options.findIndex((o) => o.key === value)
+  const row = useRef(null)
+  // With large text on the phone, all labels shrink together rather than collide.
+  useFit(row, size.callout, widestLabel, [options.map((o) => o.label).join()])
   return (
-    <div role="tablist" style={{ ...styles.segmented, ...style }}>
+    <div ref={row} role="tablist" style={{ ...styles.segmented, ...style }}>
       {index >= 0 && (
         <span
           className="thumb"
@@ -268,12 +284,18 @@ export function Segmented({ options, value, onChange, style }) {
             onClick={() => onChange(o.key)}
             style={{ ...styles.segment, ...(active ? { color: color.text } : {}) }}
           >
-            {o.label}
+            <span>{o.label}</span>
           </button>
         )
       })}
     </div>
   )
+}
+
+/** [room, needed] for whichever label is tightest in its share of the row. */
+function widestLabel(row) {
+  const buttons = [...row.querySelectorAll('button')]
+  return [buttons[0].clientWidth - 12, Math.max(...buttons.map((b) => b.firstElementChild.offsetWidth))]
 }
 
 /** − 3 + quantity control. `readOnly` renders just the number. */
@@ -294,7 +316,7 @@ export function Stepper({ value, onChange, min = 0, max = Infinity, readOnly }) 
       </button>
       <span
         aria-live="polite"
-        style={{ ...styles.stepperValue, color: value > 0 ? color.text : color.faint }}
+        style={{ ...styles.stepperValue, color: value > 0 ? color.text : color.muted }}
       >
         <span key={value} className="tick">{value}</span>
       </span>
@@ -501,7 +523,8 @@ export function SkeletonList({ count = 4 }) {
 
 const styles = {
   sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28, margin: '0 4px 8px' },
-  sectionTitle: { ...font.title3 },
+  sectionIcon: { width: 32, height: 32, borderRadius: radius.sm, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  sectionTitle: { ...font.title3, flex: 1, minWidth: 0 },
   sectionAction: { flexShrink: 0, whiteSpace: 'nowrap' },
   sectionFooter: { ...font.footnote, padding: '8px 4px 0' },
 
@@ -646,7 +669,7 @@ const styles = {
     border: 'none',
     color: color.muted,
     fontWeight: 600,
-    fontSize: size.callout,
+    fontSize: 'inherit',
     whiteSpace: 'nowrap',
   },
 
@@ -715,7 +738,7 @@ const styles = {
   sheetHandle: { position: 'absolute', top: 8, left: '50%', marginLeft: -19, width: 38, height: 5, borderRadius: radius.pill, background: 'var(--grabber)' },
   // Nothing else uses this area, so a drag here can only mean the sheet.
   sheetHead: { position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 12, margin: '0 -16px', padding: '20px 16px 0', touchAction: 'none', flexShrink: 0 },
-  sheetTitle: { ...font.title2, fontSize: 22, lineHeight: '28px', paddingTop: 6 },
+  sheetTitle: { ...font.title2, fontSize: size.sheet, lineHeight: '28px', paddingTop: 6 },
   sheetSubtitle: { ...font.subhead, marginTop: 2 },
   sheetClose: {
     width: 44,

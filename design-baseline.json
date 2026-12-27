@@ -1,20 +1,20 @@
 {
   "tool": "mobile-design-review",
   "version": 1,
-  "note": "Scores describe the earlier design on redesign/party-ledger. The black design has not been re-scored.",
+  "note": "Scores describe the black design on redesign/black (audit after c4c3287). Always-black, rounded groups and the floating glass tab bar were requested by the owner, so tells 3, 7, 9 and 11 are dismissed for them. FINDING-031 and 033 to 041 were closed after that audit; the scores have not been worked out again since.",
   "date": "2026-12-27",
   "designScore": "A",
   "slopScore": "A",
-  "designMean": 3.9,
-  "slopMean": 4.0,
+  "designMean": 3.8,
+  "slopMean": 3.9,
   "categories": {
     "navigation": "A",
     "anatomy": "A",
-    "typography": "A",
+    "typography": "A-",
     "color": "A",
     "surfaces": "A",
     "states": "A-",
-    "interaction": "A-",
+    "interaction": "B",
     "forms": "A",
     "performance": "A",
     "copy": "A"
@@ -247,7 +247,7 @@
       "impact": "polish",
       "category": "copy",
       "summary": "Staff screen is Macedonian but its tab labels are English",
-      "status": "open"
+      "status": "fixed"
     },
     {
       "id": "FINDING-032",
@@ -262,31 +262,67 @@
       "impact": "polish",
       "category": "color",
       "summary": "The launcher icon has a fake transparency checkerboard baked into the image",
-      "status": "open"
+      "status": "fixed"
     },
     {
       "id": "FINDING-034",
       "impact": "medium",
       "category": "states",
       "summary": "With no signal nothing already seen is kept across a restart: bookings cannot be read offline",
-      "status": "open"
+      "status": "fixed"
     },
     {
       "id": "FINDING-035",
       "impact": "medium",
       "category": "interaction",
       "summary": "Android's notification question appears at first launch with no explanation",
-      "status": "open"
+      "status": "fixed"
     },
     {
       "id": "FINDING-036",
       "impact": "polish",
       "category": "interaction",
       "summary": "No pull-to-refresh and no haptic feedback",
-      "status": "open"
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-037",
+      "impact": "medium",
+      "category": "interaction",
+      "tell": 19,
+      "summary": "Phone numbers in a booking and in Order food are links only 17-20px high (needs 44px)",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-038",
+      "impact": "medium",
+      "category": "typography",
+      "summary": "With large phone text the headline amount splits from MKD, Products touches the edge of its switch and the search hint is cut",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-039",
+      "impact": "polish",
+      "category": "typography",
+      "tell": 6,
+      "summary": "Sizes 22 and 30 are set by hand outside the type scale; two background colours are written in components instead of tokens",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-040",
+      "impact": "polish",
+      "category": "color",
+      "summary": "The 0 in quantity steppers is 2.5:1, below 4.5:1",
+      "status": "fixed"
+    },
+    {
+      "id": "FINDING-041",
+      "impact": "polish",
+      "category": "performance",
+      "summary": "The party light keeps moving as long as it is on screen; battery cost on a real phone is unmeasured",
+      "status": "fixed"
     }
   ],
-  "note": "Findings 034-036 were found at the closing check. They also applied before the redesign; the earlier score restated with them is C+ (2.20). Closing screens were tested with invented data.",
   "unverified": [
     "scroll performance on a real phone",
     "the redesigned screens against the live server and real records",

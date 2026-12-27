@@ -7,6 +7,27 @@ export function getSavedPushToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+/** 'granted', 'denied', 'prompt', 'prompt-with-rationale', or null where there is no push. */
+export async function pushStatus() {
+  try {
+    return (await PushNotifications.checkPermissions()).receive
+  } catch {
+    return null
+  }
+}
+
+/** Puts Android's question, and registers this phone when the answer is yes. */
+export async function enablePush() {
+  try {
+    const { receive } = await PushNotifications.requestPermissions()
+    if (receive === 'granted') await PushNotifications.register()
+    return receive
+  } catch (err) {
+    console.warn('Push notification setup failed', err)
+    return null
+  }
+}
+
 export function setupPushNotifications(onNotificationTap) {
   const registrationListener = PushNotifications.addListener('registration', (token) => {
     localStorage.setItem(TOKEN_KEY, token.value)
@@ -26,18 +47,10 @@ export function setupPushNotifications(onNotificationTap) {
     })
   })
 
-  ;(async () => {
-    try {
-      let perm = await PushNotifications.checkPermissions()
-      if (perm.receive === 'prompt') {
-        perm = await PushNotifications.requestPermissions()
-      }
-      if (perm.receive !== 'granted') return
-      await PushNotifications.register()
-    } catch (err) {
-      console.warn('Push notification setup failed', err)
-    }
-  })()
+  // Asking comes later, from NotifySheet or Settings, once it is clear what for.
+  pushStatus().then((status) => {
+    if (status === 'granted') PushNotifications.register().catch((err) => console.warn('Push notification setup failed', err))
+  })
 
   return () => {
     registrationListener.remove()

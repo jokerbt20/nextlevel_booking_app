@@ -1,3 +1,5 @@
+import { buzzSaved } from '../lib/haptics'
+
 // Point this at your backend. For local testing on a phone, use your PC's LAN IP
 // (not localhost — the phone can't reach that). For production, use your live API.
 const API_BASE_URL = 'https://api.nextlevel.mk/api/v1'
@@ -123,6 +125,9 @@ export async function apiRequest(path, { method = 'GET', body, params, retry = t
     } catch { /* no JSON body */ }
     throw new ApiError(message, res.status, code)
   }
+
+  // Every save the person makes is felt; signing in and push tokens are not saves.
+  if (method !== 'GET' && !/^\/admin\/(auth|push)\//.test(path)) buzzSaved()
 
   if (res.status === 204) return null
   return res.json()

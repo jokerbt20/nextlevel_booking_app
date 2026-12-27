@@ -11,6 +11,8 @@ import { getOffers } from '../api/catalog'
 let cache = null // [{ id, name, color }] in the server's order (Basic, Pro, …)
 let pending = null
 
+const SAVED = 'nl_saved_tiers' // so parties keep their colours without signal
+
 const FALLBACK = '#8b5cf6' // the web admin's violet for "no colour set"
 
 export function tierAccent(colorHex) {
@@ -21,11 +23,18 @@ function loadTiers() {
   pending ??= getOffers()
     .then((tiers) => {
       cache = (tiers ?? []).map((t) => ({ id: t.id, name: t.name, color: tierAccent(t.colorHex) }))
+      try {
+        localStorage.setItem(SAVED, JSON.stringify(cache))
+      } catch { /* storage full */ }
       return cache
     })
     .catch(() => {
       pending = null
-      return []
+      try {
+        return JSON.parse(localStorage.getItem(SAVED)) ?? []
+      } catch {
+        return []
+      }
     })
   return pending
 }

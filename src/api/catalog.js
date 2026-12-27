@@ -4,7 +4,10 @@ export const getOffers = () => apiRequest('/website/offers')
 
 // ─── Public feeds (unauthenticated) ──────────────────────────────────────────
 
-export const getTakenSlots = (date) => apiRequest('/website/slots', { params: { date } })
+export const getTakenSlots = (date) => apiRequest('/website/slots', { params: { date, bookedOnly: true } })
+
+/** Times the owner closed on a day: [{ slot, reason }], slot null = the whole day. Admin only. */
+export const getClosedSlots = (date) => apiRequest('/admin/closed-slots', { params: { from: date, to: date } })
 
 // ─── Admin feeds ─────────────────────────────────────────────────────────────
 //

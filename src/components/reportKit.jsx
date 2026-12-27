@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { useFit } from '../lib/fit'
 import { toDateKey } from '../utils/format'
 import { color, font, radius, size } from '../theme'
 import { Chip, ChipScroller } from './ui'
@@ -67,10 +69,12 @@ export function OptionChips({ label, options, value, onChange }) {
  * is the margin: it is drawn as how much of the money that came in was kept.
  */
 export function Headline({ label, value, tone, share, shareLabel = 'margin', caption, children }) {
+  const figure = useRef(null)
+  useFit(figure, size.display, (el) => [el.clientWidth, el.scrollWidth], [value])
   return (
     <div>
       <p style={styles.label}>{label}</p>
-      <p style={{ ...styles.value, ...(tone ? { color: tone } : {}) }}>{value}</p>
+      <p ref={figure} style={{ ...styles.value, ...(tone ? { color: tone } : {}) }}>{value}</p>
       {share != null && (
         <div style={styles.share} role="img" aria-label={`${Math.round(share)}% ${shareLabel}`}>
           <div style={{ flex: 1 }}>
@@ -113,7 +117,7 @@ export function Bar({ pct, fill, height = 8 }) {
 
 const styles = {
   label: { ...font.subhead, fontWeight: 600 },
-  value: { ...font.display, overflowWrap: 'anywhere' },
+  value: { ...font.display, fontSize: undefined, whiteSpace: 'nowrap', overflow: 'hidden' },
   share: { display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 },
   shareText: { fontSize: size.callout, fontWeight: 600, whiteSpace: 'nowrap' },
   sub: { ...font.subhead, color: color.text, marginTop: 8 },

@@ -23,6 +23,7 @@ import Header, { BarButton } from '../components/Header'
 import Icon from '../components/Icon'
 import Screen from '../components/Screen'
 import { BookingState, partyLight, partyTitle } from '../components/BookingRow'
+import { isUnreachable, saveBooking, savedBooking, savedWhen } from '../lib/offline'
 import { toast } from '../lib/toast'
 import EditBookingScreen from './EditBookingScreen'
 import ConsumptionScreen from './ConsumptionScreen'
@@ -47,6 +48,10 @@ import { color, font, radius, size } from '../theme'
 
 export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
   const { isAdmin } = useAuth()
+  // { at, isPartial } while this is the copy kept on the phone. It can be read
+  // but not changed: saving over it could undo something newer on the server.
+  const [saved, setSaved] = useState(null)
+  const canEdit = isAdmin && !saved
   const tierColor = useTierColors()
   const [booking, setBooking] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -72,10 +77,18 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
   async function load() {
     setError(null)
     try {
-      setBooking(await getBooking(bookingId))
+      const fresh = await getBooking(bookingId)
+      setBooking(fresh)
+      setSaved(null)
+      saveBooking(fresh)
     } catch (err) {
+      const copy = !booking && isUnreachable(err) ? savedBooking(bookingId) : null
       // A booking already on screen stays readable when a refresh fails.
       if (booking) toast(err.message)
+      else if (copy) {
+        setBooking(copy.booking)
+        setSaved(copy)
+      }
       else setError(err.message)
     } finally {
       setIsLoading(false)
@@ -86,6 +99,17 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
     load()
     loadCrew()
   }, [bookingId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Signal is back: swap the copy for the real thing.
+  useEffect(() => {
+    if (!saved) return
+    const again = () => {
+      load()
+      loadCrew()
+    }
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [saved]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back returns to the list. A child screen opened from here registers after
   // this one and so takes precedence until it closes.
@@ -166,7 +190,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
         onBack={onBack}
         backLabel="Bookings"
         right={
-          isAdmin && (
+          canEdit && (
             <BarButton onClick={() => setIsEditing(true)} disabled={isBusy}>
               Edit
             </BarButton>
@@ -175,6 +199,14 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
       />
 
       <div style={styles.container}>
+        {saved && (
+          <Callout tone="slate" icon="clock" role="status">
+            <p style={font.subhead}>
+              Saved copy from {savedWhen(saved.at)}. You can change it when the connection is back.
+              {saved.isPartial ? ' Food and extras are not in it.' : ''}
+            </p>
+          </Callout>
+        )}
         {/* Whose party, when, and how big: what the screen is opened to find out. */}
         <div className="party-light" style={{ ...styles.hero, ...partyLight(tierColor(booking.tierId)) }}>
           <h2 style={styles.heroTitle}>{booking.kidName ? partyTitle(booking) : 'Birthday party'}</h2>
@@ -206,7 +238,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
             confirmation is asked either way. */}
         <OrderCard
           booking={booking}
-          canEdit={isAdmin}
+          canEdit={canEdit}
           busy={isBusy}
           onToggle={() => run(() => setOrderComplete(bookingId, !booking.isOrderComplete))}
         />
@@ -218,7 +250,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           </Section>
         )}
 
-        {isAdmin && (
+        {canEdit && (
           <Section title="Status" footer={STATUS_HINT[booking.status]}>
             <Segmented
               options={STATUS_OPTIONS}
@@ -230,6 +262,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
 
         {/* What is done to a party on the day. Ordering the food is for everyone:
             it is not an edit and carries no prices, as on the web. */}
+        {!saved && (
         <Section>
           <ListRow icon="truck" title="Order food" detail="Viber" onClick={() => setIsOrderingFood(true)} />
           {isAdmin && (
@@ -255,12 +288,13 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
             </>
           )}
         </Section>
+        )}
 
         {crew && (
           <CrewSection
             crew={crew}
             needed={booking.girlsNeeded ?? 0}
-            canEdit={isAdmin}
+            canEdit={canEdit}
             onEdit={() => setIsPickingCrew(true)}
           />
         )}
@@ -271,15 +305,15 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
         <FoodOrder lines={foodLines} pizzaNote={hasPizzaItems ? null : pizzaLine} />
 
         <Section title="Contact">
-          <Row label="Phone" value={phone ? <a href={`tel:${phone}`}>{phone}</a> : 'Not given'} />
-          <Row label="Email" value={email ? <a href={`mailto:${email}`}>{email}</a> : 'Not given'} />
+          <Row label="Phone" value={phone ? <a className="tap" href={`tel:${phone}`}>{phone}</a> : 'Not given'} />
+          <Row label="Email" value={email ? <a className="tap" href={`mailto:${email}`}>{email}</a> : 'Not given'} />
         </Section>
 
         {/* Operators see what the customer pays, because they run the party. Cost and
             profit are the owner's numbers and never leave the admin role. */}
         <Section title="Totals">
           <Row label="Total price" value={formatCurrency(booking.totalPrice)} bold />
-          {isAdmin && (
+          {isAdmin && booking.totalCost != null && (
             <>
               <Row label="Cost" value={formatCurrency(booking.totalCost)} />
               <Row
@@ -295,7 +329,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           )}
         </Section>
 
-        {isAdmin ? (
+        {saved ? null : isAdmin ? (
           <Section footer="Cancelling deletes the booking permanently.">
             <ListRow destructive icon="trash" title="Cancel booking" disabled={isBusy} onClick={handleCancel} />
           </Section>

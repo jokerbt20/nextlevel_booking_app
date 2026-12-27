@@ -33,6 +33,15 @@
   --red: #ff7a72;
   --red-soft: rgba(255, 69, 58, 0.17);
 
+  /* From the logo. */
+  --brand-cyan: #45c8e6;
+  --brand-purple: #c07bf0;
+  --brand-pink: #f56bb0;
+  --brand-lime: #a9dc45;
+  --brand-gold: #ecc478;
+
+  --island: #2a2a2d;
+  --offline: #33240f;
   --segment-thumb: #55555c;
   --chart-cost: #7c7c85;
   --chart-profit: #3ddc67;
@@ -82,6 +91,8 @@ input, textarea, select, button { font: inherit; color: inherit; letter-spacing:
 button { cursor: pointer; -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; }
 a { color: var(--accent); text-decoration: none; }
+/* A link inside a line of text, with a finger-sized target around it. */
+.tap { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; padding: 0 4px; }
 
 /* ── Pressed & focus ──────────────────────────────────────────────────────── */
 
@@ -135,6 +146,16 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* Long lists: days off screen are not laid out until they are near. */
 .lazy { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 
+/* ── Booking form ─────────────────────────────────────────────────────────── */
+
+[data-step] { scroll-margin-top: calc(var(--inset-top) + 142px); }
+.form-steps { position: sticky; top: calc(var(--inset-top) + 64px); z-index: 19; }
+.turn { transition: transform 0.24s var(--ease-out); }
+/* With the keyboard up the room belongs to the field being typed in. */
+@media (max-height: 560px) {
+  .form-steps { position: static; }
+}
+
 /* ── Glass ────────────────────────────────────────────────────────────────── */
 
 .glass {
@@ -161,7 +182,8 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 
 /* ── Party light ──────────────────────────────────────────────────────────
  * The one signature: the party in focus is lit in its package colour, like the
- * room it happens in. --glow is the colour the owner chose.
+ * room it happens in. --glow is the colour the owner chose. The light drifts once
+ * there and back, then rests, so an open screen costs no battery.
  */
 
 .party-light { position: relative; isolation: isolate; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow) 26%, transparent); }
@@ -169,21 +191,21 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .party-light::before {
   width: 110%; aspect-ratio: 1; right: -45%; top: -75%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 44%, transparent), transparent);
-  animation: drift-a 11s ease-in-out infinite alternate;
+  animation: drift-a 6s ease-in-out 2 alternate;
 }
 .party-light::after {
   width: 90%; aspect-ratio: 1; left: -45%; bottom: -95%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 32%, transparent), transparent);
-  animation: drift-b 14s ease-in-out infinite alternate;
+  animation: drift-b 7s ease-in-out 2 alternate;
 }
 @keyframes drift-a { to { transform: translate(-26%, 14%) scale(1.12); } }
 @keyframes drift-b { to { transform: translate(30%, -14%) scale(1.15); } }
 
-/* The two neon colours of the sign, behind it on the sign-in screen. */
+/* Two colours of the logo, behind it on the sign-in screen. */
 .sign-light { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .sign-light::before, .sign-light::after { content: ''; position: absolute; width: 120vw; aspect-ratio: 1; border-radius: 50%; }
-.sign-light::before { left: -60vw; top: -40vw; background: radial-gradient(closest-side, rgba(34, 190, 255, 0.26), transparent); animation: drift-b 12s ease-in-out infinite alternate; }
-.sign-light::after { right: -65vw; top: -20vw; background: radial-gradient(closest-side, rgba(178, 60, 255, 0.24), transparent); animation: drift-a 15s ease-in-out infinite alternate; }
+.sign-light::before { left: -60vw; top: -40vw; background: radial-gradient(closest-side, rgba(54, 191, 221, 0.24), transparent); animation: drift-b 6s ease-in-out 2 alternate; }
+.sign-light::after { right: -65vw; top: -20vw; background: radial-gradient(closest-side, rgba(224, 69, 157, 0.2), transparent); animation: drift-a 7s ease-in-out 2 alternate; }
 
 /* ── Motion ───────────────────────────────────────────────────────────────── */
 
@@ -243,7 +265,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   .anim-scrim, .anim-sheet, .anim-screen, .anim-modal, .anim-island, .enter > * { animation: fade-in 0.15s ease backwards; animation-delay: 0s !important; }
   .skeleton, .spin, .grow, .pop, .tick, .live-dot::after,
   .party-light::before, .party-light::after, .sign-light::before, .sign-light::after { animation: none; }
-  .thumb, #root, .layer, .edge-top h1, button, .pressable { transition: none; }
+  .thumb, .turn, #root, .layer, .edge-top h1, button, .pressable { transition: none; }
   #root, .layer { transform: none !important; }
   .pressable:not(:disabled):active { transform: none; opacity: 0.6; }
 }

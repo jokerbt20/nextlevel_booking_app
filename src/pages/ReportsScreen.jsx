@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getBusinessReport, getProductProfitReport, getStockReport } from '../api/reports'
 import { formatCurrency, formatDate, formatPercent, formatQuantity } from '../utils/format'
+import { usePullRefresh } from '../lib/refresh'
+import { toast } from '../lib/toast'
 import Header, { BarButton } from '../components/Header'
 import BillsPanel from '../components/BillsPanel'
 import StockSheet from '../components/StockSheet'
@@ -39,6 +41,7 @@ export default function ReportsScreen() {
       .then((r) => setLow((r?.products ?? []).filter((p) => p.isActive !== false && (p.quantityOnHand <= 0 || p.isLowStock))))
       .catch(() => setLow(null))
   }, [refreshKey])
+  usePullRefresh(() => setRefreshKey((k) => k + 1))
 
   const now = new Date()
   const monthName = now.toLocaleDateString(undefined, { month: 'long' })
@@ -119,6 +122,13 @@ function useReport(fetcher, deps = []) {
       .then((data) => setState({ data, error: null, isLoading: false }))
       .catch((err) => setState({ data: null, error: err.message, isLoading: false }))
   }
+
+  // Pulling down loads again behind the figures, which stay if that fails.
+  usePullRefresh(() =>
+    fetcher()
+      .then((data) => setState({ data, error: null, isLoading: false }))
+      .catch((err) => toast(err.message)),
+  )
 
   useEffect(load, deps) // eslint-disable-line react-hooks/exhaustive-deps
   return { ...state, reload: load }

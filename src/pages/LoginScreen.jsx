@@ -38,7 +38,7 @@ export default function LoginScreen() {
     <div style={styles.container}>
       <div className="sign-light" aria-hidden="true" />
       <form className="enter" style={styles.form} onSubmit={handleSubmit} noValidate>
-        <Logo width={168} />
+        <Logo width={264} />
         <h1 style={styles.title}>Sign in</h1>
 
         <Field label="Username">

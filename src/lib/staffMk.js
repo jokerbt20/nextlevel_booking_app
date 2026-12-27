@@ -19,6 +19,17 @@ export const hoursMk = (hours) => {
 const one = (n) => n % 10 === 1 && n % 100 !== 11
 
 export const birthdaysMk = (n) => `${n} ${one(n) ? 'роденден' : 'родендени'}`
+export const sundaysMk = (n) => `${n} ${one(n) ? 'недела' : 'недели'}`
+export const holidaysMk = (n) => `${n} ${one(n) ? 'празник' : 'празници'}`
+export const ordinaryDaysMk = (n) => `${n} ${one(n) ? 'обичен ден' : 'обични дена'}`
+
+/** How one of their birthdays counts under "Basic + birthdays". */
+export const PLAN_KIND_MK = {
+  covered: 'Во основна',
+  regular: 'Дополнителен',
+  sunday: 'Недела, дополнителен',
+  holiday: 'Празник, дополнителен',
+}
 export const daysMk = (n) => `${n} ${one(n) ? 'ден' : 'дена'}`
 
 // ─── Dates ────────────────────────────────────────────────────────────────────

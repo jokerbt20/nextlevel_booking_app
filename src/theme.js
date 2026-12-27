@@ -35,8 +35,8 @@ export const color = {
 
 export const radius = { sm: 9, md: 14, lg: 22, xl: 30, pill: 999 }
 
-// Seven sizes, and nothing outside them.
-export const size = { caption: 12, small: 13, callout: 14, body: 16, title: 19, heading: 28, display: 40 }
+// `sheet` and `root` are only for the title of a sheet and of a tab. Nothing outside these.
+export const size = { caption: 12, small: 13, callout: 14, body: 16, title: 19, sheet: 22, heading: 28, root: 30, display: 40 }
 
 export const font = {
   display: { fontSize: size.display, lineHeight: '46px', fontWeight: 700, letterSpacing: '-0.035em', color: color.text },
@@ -50,6 +50,10 @@ export const font = {
   caption: { fontSize: size.caption, lineHeight: '16px', color: color.muted },
   overline: { fontSize: size.small, lineHeight: '18px', fontWeight: 600, color: color.muted },
 }
+
+// The colours of the logo. They tell the parts of a form apart; they never mean
+// a status.
+export const tint = { cyan: 'var(--brand-cyan)', purple: 'var(--brand-purple)', pink: 'var(--brand-pink)', lime: 'var(--brand-lime)', gold: 'var(--brand-gold)', blue: 'var(--accent)' }
 
 export const STATUS_TONE = {
   pending: 'danger',

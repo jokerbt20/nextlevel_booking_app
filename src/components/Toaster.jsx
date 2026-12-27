@@ -60,7 +60,7 @@ const styles = {
     padding: '12px 20px 12px 16px',
     border: 'none',
     borderRadius: 25,
-    background: '#2a2a2d',
+    background: 'var(--island)',
     boxShadow: 'var(--glass-edge), 0 12px 40px rgba(0, 0, 0, 0.7)',
     color: color.text,
     fontWeight: 500,

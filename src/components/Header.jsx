@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { color, font, radius } from '../theme'
+import { color, font, radius, size } from '../theme'
 import Icon from './Icon'
 
 /**
@@ -64,7 +64,7 @@ const styles = {
     minHeight: 'calc(var(--inset-top) + 64px)',
     padding: 'var(--inset-top) 16px 0',
   },
-  rootTitle: { ...font.title1, fontSize: 30, lineHeight: '40px', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rootTitle: { ...font.title1, fontSize: size.root, lineHeight: '40px', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   title: { ...font.title3, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   lead: {
     width: 46,

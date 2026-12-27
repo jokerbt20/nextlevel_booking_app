@@ -7,8 +7,10 @@ import CalendarView from '../components/CalendarView'
 import BookingRow, { BookingState, bookingName, partyLight, partyLine, partyTitle } from '../components/BookingRow'
 import Header, { BarButton } from '../components/Header'
 import Icon from '../components/Icon'
-import { Button, Chip, ChipScroller, EmptyState, ErrorState, SearchField, SkeletonList } from '../components/ui'
+import { Button, Callout, Chip, ChipScroller, EmptyState, ErrorState, SearchField, SkeletonList } from '../components/ui'
 import { useTierColors } from '../lib/tiers'
+import { isUnreachable, saveBookings, savedBookings, savedWhen } from '../lib/offline'
+import { usePullRefresh } from '../lib/refresh'
 import { toast } from '../lib/toast'
 import { color, font, radius, size } from '../theme'
 
@@ -80,14 +82,27 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(null)
 
+  // When the list is the copy kept on the phone: when that copy was made.
+  const [savedAt, setSavedAt] = useState(null)
+
   const hasLoaded = useRef(false)
 
   async function load() {
     setError(null)
     setIsRefreshing(true)
     try {
-      setBookings(await getBookings())
+      const list = await getBookings()
+      setBookings(list)
+      setSavedAt(null)
+      saveBookings(list)
     } catch (err) {
+      const saved = !hasLoaded.current && isUnreachable(err) ? savedBookings() : null
+      if (saved?.list) {
+        setBookings(saved.list)
+        setSavedAt(saved.at)
+        hasLoaded.current = true
+        return
+      }
       // A list already on screen stays there; only an empty screen shows the error.
       if (hasLoaded.current) toast(err.message)
       else setError(err.message)
@@ -98,6 +113,8 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
     }
     hasLoaded.current = true
   }
+
+  usePullRefresh(load)
 
   useEffect(() => {
     load()
@@ -201,6 +218,11 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
           ))}
         </ChipScroller>
 
+        {savedAt && (
+          <Callout tone="slate" icon="clock" style={styles.saved} role="status">
+            Saved copy from {savedWhen(savedAt)}. Newer changes are not in it.
+          </Callout>
+        )}
         {isLoading && <SkeletonList count={6} />}
         {error && !isLoading && <ErrorState message={error} onRetry={load} />}
 
@@ -378,6 +400,7 @@ function NextUpCard({ booking, accent, onClick }) {
 const styles = {
   container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 12 },
 
+  saved: { ...font.subhead, padding: '12px 14px', borderRadius: radius.md },
   day: { containIntrinsicSize: 'auto 170px' },
   dayHeader: { display: 'flex', alignItems: 'baseline', gap: 8, padding: '12px 4px 8px' },
   dayName: { ...font.title3 },

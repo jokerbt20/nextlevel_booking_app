@@ -16,7 +16,7 @@ Dials: **expression 6/10, motion 6/10, density 6/10.** Android first; React 18 i
 
 ## Nav Read
 
-Unchanged by the redesign: same tabs, order, names and icons.
+Same tabs, order and icons as before the redesign. Animators see the tab names in Macedonian.
 
 ```
 Admin     Bookings | Staff | Reports | Settings
@@ -30,7 +30,8 @@ Bookings
       > Drinks & snacks
       ^ Order food, Crew, Reschedule      bottom sheets
   > New booking        full screen, closes with a cross
-Staff     Crew | Hours | Days off
+Staff     Crew | Hours | Pay | Days off
+      ^ A person's month, Payslip         bottom sheets
 Reports   Money | Parties | Stock | Products
       ^ Month, Bills, Stock entry         bottom sheets
 ```
@@ -51,6 +52,11 @@ Reports   Money | Parties | Stock | Products
 | Closing animations | `src/lib/exit.js` |
 | Short messages | `src/lib/toast.js`, `src/components/Toaster.jsx` |
 | Unsaved-change guard | `src/lib/unsaved.js` |
+| Bookings kept for reading offline | `src/lib/offline.js` |
+| Pull to refresh | `src/lib/refresh.js`, `src/components/PullToRefresh.jsx` |
+| Vibration | `src/lib/haptics.js` |
+| Shrinking a line to fit large text | `src/lib/fit.js` |
+| Pay rules and payslips | `src/lib/pay.js`, `src/components/PaySheets.jsx` |
 
 ## Decisions
 
@@ -60,14 +66,18 @@ Reports   Money | Parties | Stock | Products
 - **Main buttons are white.** Blue `#6cb2ff` is only for links and small navigation controls.
 - **Three statuses.** Green is settled, orange needs someone to act, red is wrong or final.
 - **Package and staff colours belong to the owner.** `inkOn()` picks black or white text on them.
-- **Party light** is the one signature: a slow glow in the package colour, only on the party
+- **Party light** is the one signature: a glow in the package colour that drifts once and rests, only on the party
   that is on now or next and at the top of a booking. Nowhere else.
 - Unconfirmed parties have a striped bar, so the difference does not depend on colour alone.
 - Text tokens are at least 4.5:1. `faint` is for decoration only.
 
+- **Logo colours** (`tint`) tell the parts of a form apart, and the kinds of paid day. They
+  never mean a status.
+- **Logo:** the owner's file, transparent, on black: sign-in, start-up and launcher icon.
+
 ### Type and space
-- Inter, bundled with the app (Latin and Cyrillic). Sizes 12, 13, 14, 16, 19, 28, 40, plus 30
-  for the title of a tab.
+- Inter, bundled with the app (Latin and Cyrillic). Sizes 12, 13, 14, 16, 19, 28, 40, plus 22
+  for the title of a sheet and 30 for the title of a tab.
 - Figures use equal-width digits so columns line up. A number stays with what it counts.
 - 16px screen margin. Radius 9, 14, 22, 30 or pill.
 
@@ -85,12 +95,28 @@ Reports   Money | Parties | Stock | Products
 - **Booking:** who and when, call and message, what needs doing, status, jobs, then details.
 - **Forms:** total and Save stay on screen. A failed save says so, scrolls to the first
   problem and focuses it. Leaving with changes asks first; leaving without them does not.
+- **Booking form:** a row of steps (When, Child, Parent, Party, Extras, Status) shows where
+  you are, what is filled in and what is wrong, and jumps there. Days and times are tiles.
+  Menu groups fold and still say what was picked. With the keyboard up the steps scroll away.
+- **A closed time is not a booked time.** The form says "Closed" and still lets the owner use
+  it, as the web does. "Free" is only written when the server said so.
+- **An edited booking shows the prices it was agreed at**, by the server's rule.
+- **Pay:** the server does the arithmetic. The basic salary covers the first birthdays of the
+  month; each later one is paid by its day (regular, Sunday, holiday). The rates belong to the
+  person and are never written into the app. Staff see counts of birthdays, never money.
+- A payslip that no longer matches the calendar says so. A paid one is never changed by a
+  bulk action, and one with bonuses is only replaced from its own sheet, after a question.
 - **Staff > Crew** starts at today. Earlier parties fold away.
 - **Reports:** answer first, breakdown after. Empty months fold away.
 
 ### States
 - Loading shows a skeleton, empty says what to do, failure offers "Try again".
 - Losing signal shows a strip and keeps what is loaded.
+- **The last loaded bookings stay on the phone** and open without signal, marked with their
+  time. The copy is read-only, so old data cannot overwrite newer. It holds customer names and
+  phone numbers: logging out deletes it, and Android backup is off for the app.
+- **Notifications** are explained before Android asks. "Not now" is remembered; Settings can
+  turn them on later.
 - **Only the server refusing the login signs someone out** (400, 401 or 403). No signal and
   server faults keep the session.
 - Failures are short messages. System dialogs are only for destructive or discard questions.
@@ -104,6 +130,7 @@ Reports   Money | Parties | Stock | Products
 - Sheets close by dragging down; a short pull springs back.
 - The selected pill slides in switches and in the tab bar. Lists rise in when a tab opens.
 - Messages drop from the top.
+- Pulling a tab down reloads it. The phone vibrates lightly when something is saved.
 - Numbers never count up. With reduced motion on, movement becomes a fade or nothing.
 
 ### Words
@@ -112,17 +139,15 @@ Reports   Money | Parties | Stock | Products
 - Staff screens are Macedonian, admin screens English.
 
 ## Removed on purpose
-Value bars on stock, product and party rows; count-up numbers; icon tiles; the Email button
+Value bars on stock, product and party rows; count-up numbers; icon tiles in lists (the booking form uses them on purpose); the Email button
 when a booking has no email; the second "Discard" button in forms (the cross does it).
 
 ## Must not change
-Server requests, field names, stored keys (`nl_session`, `nl_push_token`), roles, tab order,
+Server requests, field names, stored keys (`nl_session`, `nl_push_token`, `nl_push_asked`,
+`nl_saved_*`), roles, tab order,
 and the weekday and weekend slot times.
 
 ## Open proposals
-1. Translate "My Work" and "Settings" for animators.
-2. Move Settings out of the tab bar into a header button.
-3. New launcher icon: the current artwork has a checkerboard baked in. Needs the original.
-4. Keep the last loaded bookings readable offline.
-5. Explain notifications before Android asks for permission.
-6. Pull-to-refresh and light haptics.
+1. Move Settings out of the tab bar into a header button.
+2. On the web but not on the phone: closing days, support contacts, invitations, editing pay
+   rules and holidays, dated price lists.
