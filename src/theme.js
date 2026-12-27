@@ -1,80 +1,75 @@
-// Central design tokens so every screen feels like one cohesive product.
+// Design tokens. The decisions behind them are in MOBILE-DESIGN.md.
 //
 // Colours resolve to CSS custom properties defined in styles.css, so the whole
-// app follows the system light/dark appearance without any screen knowing about
-// it. The palette follows Apple's semantic system colours, with the ink shades
-// darkened where needed so small text clears 4.5:1 on its surface.
+// app follows the system light/dark appearance without any screen knowing.
 export const color = {
-  bg: 'var(--bg)', // grouped background
-  surface: 'var(--surface)', // cards, grouped cells
-  surfaceMuted: 'var(--fill)', // fills inside a card: fields, tracks, wells
+  bg: 'var(--bg)', // the page
+  surface: 'var(--surface)', // sheets, and anything that floats over the page
+  surfaceMuted: 'var(--fill)', // wells: fields, tracks, selected thumbs' groove
   border: 'var(--separator)',
   text: 'var(--label)',
-  muted: 'var(--label-2)', // secondary label, ≥ 4.5:1 on surface
-  faint: 'var(--label-3)', // tertiary: placeholders, chevrons, decoration only
+  muted: 'var(--label-2)', // secondary text, 4.5:1 or better on page and fill
+  faint: 'var(--label-3)', // decoration only: chevrons, empty circles
   primary: 'var(--accent)',
   primaryDark: 'var(--accent-ink)',
   primarySoft: 'var(--accent-soft)',
-  onPrimary: '#FFFFFF',
+  onPrimary: 'var(--on-tint)', // text on any solid accent/status colour
 
-  // Semantic accents. Each pairs a strong ink with a soft wash so a badge, a
-  // tile and a chart bar for the same meaning always agree.
+  // Status. Green = settled, orange = someone must act, red = wrong or final.
   success: 'var(--green)',
   successSoft: 'var(--green-soft)',
   warning: 'var(--orange)',
   warningSoft: 'var(--orange-soft)',
   danger: 'var(--red)',
   dangerSoft: 'var(--red-soft)',
-  violet: 'var(--purple)',
-  violetSoft: 'var(--purple-soft)',
-  pink: 'var(--pink)',
-  pinkSoft: 'var(--pink-soft)',
-  teal: 'var(--teal)',
-  tealSoft: 'var(--teal-soft)',
-  indigo: 'var(--indigo)',
-  indigoSoft: 'var(--indigo-soft)',
+
+  // Kept so older call sites resolve. They are neutral on purpose: colour is
+  // reserved for the accent, the three statuses and the owner's packages.
+  violet: 'var(--label-2)',
+  violetSoft: 'var(--fill)',
   slate: 'var(--label-2)',
   slateSoft: 'var(--fill)',
 }
 
-export const radius = { sm: 8, md: 12, lg: 18, xl: 28, pill: 999 }
+export const radius = { sm: 8, md: 12, lg: 16, xl: 16, pill: 999 }
 
-export const shadow = {
-  sm: 'var(--shadow-sm)',
-  md: 'var(--shadow-md)',
-  lg: 'var(--shadow-lg)',
-}
+// Only things that float over the page cast a shadow.
+export const shadow = { lg: 'var(--shadow-lg)' }
 
-// Apple's iOS type ramp, one notch down (Dynamic Type "Small") — the default
-// "Large" reads oversized on a 360pt-wide Android screen.
+// Seven sizes, and nothing outside them.
+export const size = { caption: 12, small: 13, callout: 14, body: 15, title: 17, heading: 22, display: 32 }
+
 export const font = {
-  largeTitle: { fontSize: 25, lineHeight: '30px', fontWeight: 700, letterSpacing: '0.01em', color: color.text },
-  title1: { fontSize: 21, lineHeight: '26px', fontWeight: 700, letterSpacing: '0.01em', color: color.text },
-  title2: { fontSize: 17, lineHeight: '22px', fontWeight: 700, color: color.text },
-  title3: { fontSize: 16, lineHeight: '21px', fontWeight: 600, color: color.text },
-  headline: { fontSize: 14, lineHeight: '19px', fontWeight: 600, color: color.text },
-  body: { fontSize: 14, lineHeight: '19px', color: color.text },
-  callout: { fontSize: 13, lineHeight: '18px', color: color.text },
-  subhead: { fontSize: 13, lineHeight: '17px', color: color.muted },
-  footnote: { fontSize: 11, lineHeight: '15px', color: color.muted },
-  caption: { fontSize: 11, lineHeight: '14px', color: color.muted },
-
-  // Kept for older call sites: the section header above a grouped list.
-  h1: { fontSize: 21, fontWeight: 700, color: color.text },
-  h2: { fontSize: 14, fontWeight: 600, color: color.text },
-  small: { fontSize: 11, color: color.muted },
-  overline: {
-    fontSize: 11,
-    fontWeight: 500,
-    color: color.muted,
-    textTransform: 'uppercase',
-    letterSpacing: '0.02em',
-  },
+  display: { fontSize: size.display, lineHeight: '38px', fontWeight: 700, letterSpacing: '-0.02em', color: color.text },
+  title1: { fontSize: size.heading, lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', color: color.text },
+  title2: { fontSize: size.title, lineHeight: '23px', fontWeight: 700, color: color.text },
+  title3: { fontSize: size.title, lineHeight: '23px', fontWeight: 600, color: color.text },
+  headline: { fontSize: size.body, lineHeight: '20px', fontWeight: 600, color: color.text },
+  body: { fontSize: size.body, lineHeight: '21px', color: color.text },
+  subhead: { fontSize: size.callout, lineHeight: '19px', color: color.muted },
+  footnote: { fontSize: size.small, lineHeight: '18px', color: color.muted },
+  caption: { fontSize: size.caption, lineHeight: '16px', color: color.muted },
+  overline: { fontSize: size.small, lineHeight: '18px', fontWeight: 600, color: color.muted },
 }
 
-// Status is shown three ways — ink, wash and a solid dot — always with a label.
 export const STATUS_TONE = {
-  pending: 'warning',
-  in_plan: 'violet',
+  pending: 'danger',
+  in_plan: 'danger',
   confirmed: 'success',
+}
+
+/**
+ * Black or white, whichever is readable on `hex`. Package and staff colours are
+ * picked by the owner on the web, so no fixed text colour is safe on them.
+ */
+export function inkOn(hex) {
+  const m = /^#([0-9a-f]{6}|[0-9a-f]{3})/i.exec(hex ?? '')
+  if (!m) return color.bg
+  const full = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(full.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0558 ? '#ffffff' : '#16181d'
 }

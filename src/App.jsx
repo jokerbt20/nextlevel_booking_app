@@ -7,11 +7,15 @@ import ReportsScreen from './pages/ReportsScreen'
 import SettingsScreen from './pages/SettingsScreen'
 import MyWorkScreen from './pages/MyWorkScreen'
 import StaffScreen from './pages/StaffScreen'
-import BottomNav, { TAB_BAR_SPACE } from './components/BottomNav'
+import BottomNav from './components/BottomNav'
+import Logo from './components/Logo'
+import Toaster from './components/Toaster'
 import { App as CapacitorApp } from '@capacitor/app'
 import { handleBack } from './lib/backStack'
 import { setupPushNotifications } from './push'
 import { useLowStockCount } from './lib/lowStock'
+import { useOnline } from './lib/network'
+import { confirmLeave } from './lib/unsaved'
 import { color, font } from './theme'
 
 const TAB = { MY_WORK: 'my-work', BOOKINGS: 'bookings', STAFF: 'staff', REPORTS: 'reports', SETTINGS: 'settings' }
@@ -61,6 +65,8 @@ function AppInner() {
   const [refreshKey, setRefreshKey] = useState(0)
   // Products running low, shown as a count on the Reports tab (Admin only).
   const lowStock = useLowStockCount(!!session && isAdmin, refreshKey)
+  // Coming back online refreshes the bookings and the low-stock count by itself.
+  const online = useOnline(() => setRefreshKey((k) => k + 1))
   const scroller = useRef(null)
   // The back and push handlers are registered once, so they read the role here.
   const authRef = useRef(auth)
@@ -69,6 +75,7 @@ function AppInner() {
   useEffect(() => {
     if (!session) return
     return setupPushNotifications(({ type, bookingId }) => {
+      if (!confirmLeave()) return
       setComposer(null)
       const has = (key) => navFor(authRef.current).some((n) => n.key === key)
       // Days off and shifts lead to the staff screens: the owner answers requests
@@ -107,7 +114,7 @@ function AppInner() {
     return () => remove()
   }, [])
 
-  // Each tab starts at its top, like switching tabs on iOS.
+  // Each tab starts at its top.
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
   }, [tab])
@@ -122,9 +129,9 @@ function AppInner() {
   const activeTab = nav.some((n) => n.key === tab) ? tab : homeTab
 
   return (
-    <div style={{ height: '100vh', position: 'relative', background: color.bg }}>
-      <div ref={scroller} style={{ height: '100%', overflowY: 'auto', paddingBottom: TAB_BAR_SPACE }}>
-        <div style={{ maxWidth: 720, margin: '0 auto' }}>
+    <div style={styles.app}>
+      <div ref={scroller} style={styles.scroller}>
+        <div style={styles.column}>
         {activeTab === TAB.BOOKINGS && (
           <BookingsScreen
             refreshKey={refreshKey}
@@ -140,6 +147,11 @@ function AppInner() {
         </div>
       </div>
 
+      {!online && (
+        <p style={styles.offline} role="status">
+          {auth.isEmployee ? 'Нема интернет' : 'No connection. You see what was last loaded.'}
+        </p>
+      )}
       <BottomNav
         tab={activeTab}
         setTab={setTab}
@@ -167,16 +179,20 @@ function AppInner() {
 
 function Splash() {
   return (
-    <div style={splash.wrap} aria-busy="true">
-      <div style={splash.mark}>NL</div>
-      <p style={splash.sub}>Signing you in…</p>
+    <div style={styles.splash} aria-busy="true">
+      <Logo width={148} />
+      <p style={font.subhead}>Signing you in…</p>
     </div>
   )
 }
 
-const splash = {
-  wrap: {
-    height: '100vh',
+const styles = {
+  app: { height: '100%', display: 'flex', flexDirection: 'column', background: color.bg },
+  scroller: { flex: 1, minHeight: 0, overflowY: 'auto' },
+  column: { maxWidth: 720, margin: '0 auto' },
+  offline: { ...font.footnote, color: color.warning, background: color.warningSoft, fontWeight: 600, textAlign: 'center', padding: '8px 16px' },
+  splash: {
+    height: '100%',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -184,25 +200,13 @@ const splash = {
     gap: 16,
     background: color.bg,
   },
-  mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    background: color.primary,
-    color: '#fff',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: 21,
-    fontWeight: 700,
-  },
-  sub: { ...font.subhead },
 }
 
 export default function App() {
   return (
     <AuthProvider>
       <AppInner />
+      <Toaster />
     </AuthProvider>
   )
 }

@@ -3,131 +3,92 @@ import { color, font } from '../theme'
 import Icon from './Icon'
 
 /**
- * iOS-style navigation bar.
+ * The top bar: title on the left, actions on the right, one row. It stays put
+ * and gains a hairline once something has scrolled under it.
  *
- * Root screens get a large title that sits in the content and scrolls away;
- * once it has gone, the bar picks up a material and shows the title small and
- * centred — the same hand-off as Mail or Settings. Pushed screens (with
- * `onBack`) show the compact bar from the start, with a chevron back button.
+ * Tab screens get the large title. Screens opened from another screen get a
+ * back arrow (`onBack`) or, for a task you can abandon, a cross (`onClose`).
  */
-export default function Header({ title, onBack, backLabel = 'Back', left, right, large = !onBack }) {
+export default function Header({ title, onBack, backLabel = 'Back', onClose, closeLabel = 'Cancel', right }) {
   const sentinel = useRef(null)
-  const [collapsed, setCollapsed] = useState(!large)
+  const [scrolled, setScrolled] = useState(false)
+  const isRoot = !onBack && !onClose
 
   useEffect(() => {
-    if (!large || !sentinel.current) return
-    const observer = new IntersectionObserver(
-      ([entry]) => setCollapsed(!entry.isIntersecting),
-      // The bar covers the top of the viewport, so "visible" means below it.
-      { rootMargin: '-56px 0px 0px 0px', threshold: 0 },
-    )
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry.isIntersecting))
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [large])
+  }, [])
 
   return (
     <>
-      <header
-        className={collapsed ? 'material' : undefined}
-        style={{ ...styles.bar, ...(collapsed ? styles.barCollapsed : {}) }}
-      >
-        <div style={styles.side}>
-          {onBack ? (
-            <button type="button" onClick={onBack} style={styles.back} aria-label={`Back to ${backLabel}`}>
-              <Icon name="chevronLeft" size={24} strokeWidth={2.4} style={{ marginLeft: -6 }} />
-              <span style={styles.backLabel}>{backLabel}</span>
-            </button>
-          ) : (
-            left
-          )}
-        </div>
-        <span
-          aria-hidden={!collapsed}
-          style={{ ...styles.smallTitle, opacity: collapsed ? 1 : 0 }}
-        >
-          {title}
-        </span>
-        <div style={{ ...styles.side, justifyContent: 'flex-end' }}>{right}</div>
+      <div ref={sentinel} style={styles.sentinel} aria-hidden="true" />
+      <header style={{ ...styles.bar, borderBottom: `1px solid ${scrolled ? 'var(--separator)' : 'transparent'}` }}>
+        {onBack && (
+          <button type="button" onClick={onBack} style={styles.lead} aria-label={`Back to ${backLabel}`}>
+            <Icon name="chevronLeft" size={24} strokeWidth={2.2} />
+          </button>
+        )}
+        {onClose && (
+          <button type="button" onClick={onClose} style={styles.lead} aria-label={closeLabel}>
+            <Icon name="xmark" size={22} strokeWidth={2.2} />
+          </button>
+        )}
+        <h1 style={isRoot ? styles.rootTitle : styles.title}>{title}</h1>
+        <div style={styles.actions}>{right}</div>
       </header>
-
-      {large && (
-        <h1 ref={sentinel} style={styles.largeTitle}>
-          {title}
-        </h1>
-      )}
     </>
   )
 }
 
-/** A text or icon button for the navigation bar, tinted with the accent. */
-export function BarButton({ children, label, bold, ...rest }) {
-  const iconOnly = typeof children !== 'string'
+/** A text or icon button for the top bar, tinted with the accent. */
+export function BarButton({ children, label, ...rest }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      style={{
-        ...styles.barButton,
-        ...(iconOnly ? styles.barIconButton : {}),
-        ...(bold ? { fontWeight: 600 } : {}),
-      }}
-      {...rest}
-    >
+    <button type="button" aria-label={label} style={styles.barButton} {...rest}>
       {children}
     </button>
   )
 }
 
 const styles = {
+  sentinel: { height: 1, marginBottom: -1, flexShrink: 0 },
   bar: {
     position: 'sticky',
     top: 0,
     zIndex: 20,
-    display: 'grid',
-    gridTemplateColumns: '1fr auto 1fr',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 52,
-    padding: '4px 8px',
-    paddingTop: 'calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 4px)',
-    background: color.bg,
-    borderBottom: '0.5px solid transparent',
-    transition: 'border-color 0.2s ease',
-  },
-  barCollapsed: { background: undefined, borderBottomColor: color.border },
-  side: { display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 },
-  smallTitle: {
-    ...font.headline,
-    maxWidth: '52vw',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    transition: 'opacity 0.2s ease',
-  },
-  back: {
+    flexShrink: 0,
     display: 'flex',
     alignItems: 'center',
-    gap: 0,
-    minHeight: 44,
-    padding: '0 8px 0 4px',
+    gap: 4,
+    minHeight: 'calc(var(--inset-top) + 56px)',
+    padding: 'var(--inset-top) 6px 0 6px',
+    background: color.bg,
+  },
+  rootTitle: { ...font.title1, flex: 1, minWidth: 0, paddingLeft: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  title: { ...font.title3, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  lead: {
+    width: 48,
+    height: 48,
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
     background: 'none',
     border: 'none',
-    color: color.primary,
-    minWidth: 0,
+    color: color.text,
   },
-  backLabel: { fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  largeTitle: { ...font.largeTitle, padding: '2px 20px 10px' },
+  actions: { display: 'flex', alignItems: 'center', flexShrink: 0 },
   barButton: {
-    minHeight: 44,
-    minWidth: 44,
-    padding: '0 8px',
+    minHeight: 48,
+    minWidth: 48,
+    padding: '0 10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     background: 'none',
     border: 'none',
     color: color.primary,
-    fontSize: 14,
+    fontSize: font.headline.fontSize,
+    fontWeight: 600,
   },
-  barIconButton: { padding: 0 },
 }

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useTiers } from '../lib/tiers'
-import { color, font, radius, shadow } from '../theme'
+import { color, font, radius, size } from '../theme'
 import BookingRow from './BookingRow'
 import Icon from './Icon'
+import { Chip, ChipScroller } from './ui'
 
 // Week starts Monday (local convention). getDay(): 0 = Sun … 6 = Sat.
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
@@ -104,7 +105,7 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
 
   return (
     <div>
-      {/* Month navigation — title leads, arrows and Today trail, as in Calendar. */}
+      {/* Month navigation: title leads, Today and the arrows trail. */}
       <div style={styles.nav}>
         <span style={styles.navTitle}>
           {viewDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
@@ -124,30 +125,29 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
 
       {/* Package filter + tally for the month on screen. Dots on the grid take
           the same package colours, so the chips double as the legend. */}
-      <div className="no-scrollbar" style={styles.tierRow} role="radiogroup" aria-label="Filter by package">
-        <TierChip
-          label="All"
-          count={monthChips.total}
-          active={tierFilter == null}
-          onClick={() => setTierFilter(null)}
-        />
+      <ChipScroller label="Filter by package" value={tierFilter}>
+        <Chip role="radio" active={tierFilter == null} count={monthChips.total} onClick={() => setTierFilter(null)}>
+          All
+        </Chip>
         {monthChips.list.map((c) => (
-          <TierChip
+          <Chip
             key={c.key}
-            label={c.name}
+            role="radio"
+            hex={c.key === 'none' ? undefined : c.color}
             count={c.count}
-            dot={c.color}
             active={tierFilter === c.key}
             onClick={() => setTierFilter(tierFilter === c.key ? null : c.key)}
-          />
+          >
+            {c.name}
+          </Chip>
         ))}
-      </div>
+      </ChipScroller>
 
-      {/* Month grid card */}
-      <div style={styles.calendarCard}>
+      {/* Month grid */}
+      <div style={{ marginTop: 16 }}>
         <div style={styles.weekRow}>
-          {WEEKDAYS.map((w, i) => (
-            <span key={w} style={{ ...styles.weekday, ...(i >= 5 ? styles.weekendLabel : {}) }}>{w}</span>
+          {WEEKDAYS.map((w) => (
+            <span key={w} style={styles.weekday}>{w}</span>
           ))}
         </div>
 
@@ -205,7 +205,7 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
 
       {/* Selected-day agenda */}
       {selectedDate && (
-        <section style={{ marginTop: 20 }}>
+        <section style={styles.agenda}>
           <div style={styles.agendaHeader}>
             <p style={styles.agendaDate}>
               {selectedDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -217,10 +217,9 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
             )}
           </div>
 
-          <div className="cell-list" style={styles.agenda}>
+          <div className="cell-list bleed">
             {selectedBookings.length === 0 ? (
               <div style={styles.emptyDay}>
-                <Icon name="balloon" size={26} strokeWidth={1.8} style={{ color: color.faint }} />
                 <p style={styles.emptyText}>No bookings on this day</p>
               </div>
             ) : (
@@ -239,7 +238,7 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
                 onClick={() => onCreateForDate(selectedKey)}
               >
                 <Icon name="plus" size={20} strokeWidth={2.3} />
-                New Booking on This Day
+                New booking on this day
               </button>
             )}
           </div>
@@ -256,81 +255,13 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
   )
 }
 
-function TierChip({ label, count, dot, active, onClick }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      onClick={onClick}
-      style={{
-        ...styles.tierChip,
-        ...(active
-          ? {
-              // Darkened a touch so white text stays readable on light package colours.
-              background: dot ? `color-mix(in srgb, ${dot} 82%, black)` : color.text,
-              color: dot ? '#fff' : color.bg,
-              boxShadow: 'none',
-            }
-          : {}),
-      }}
-    >
-      {dot && (
-        <span
-          style={{
-            ...styles.tierDot,
-            background: active ? '#fff' : dot,
-          }}
-        />
-      )}
-      {label}
-      <span
-        style={{
-          ...styles.tierCount,
-          ...(active ? { background: 'rgba(255,255,255,0.28)', color: '#fff' } : {}),
-        }}
-      >
-        {count}
-      </span>
-    </button>
-  )
-}
-
 const styles = {
-  tierRow: { display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -16px 10px', padding: '0 16px 2px' },
-  tierChip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 34,
-    padding: '0 6px 0 12px',
-    borderRadius: radius.pill,
-    border: 'none',
-    background: color.surface,
-    boxShadow: 'inset 0 0 0 0.5px var(--separator)',
-    color: color.text,
-    fontSize: 13,
-    fontWeight: 600,
-    whiteSpace: 'nowrap',
-    flexShrink: 0,
-  },
-  tierDot: { width: 9, height: 9, borderRadius: 5, flexShrink: 0 },
-  tierCount: {
-    minWidth: 22,
-    textAlign: 'center',
-    padding: '1px 7px',
-    borderRadius: radius.pill,
-    background: color.surfaceMuted,
-    color: color.muted,
-    fontSize: 12,
-    fontWeight: 700,
-  },
-  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 4px 10px' },
-  navTitle: { fontSize: 17, lineHeight: '22px', fontWeight: 700, color: color.text },
-  navActions: { display: 'flex', alignItems: 'center', gap: 2 },
+  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0 -12px 4px 0' },
+  navTitle: { ...font.title3 },
+  navActions: { display: 'flex', alignItems: 'center' },
   navButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -338,67 +269,49 @@ const styles = {
     border: 'none',
     color: color.primary,
   },
-  todayButton: {
-    minHeight: 32,
-    padding: '0 12px',
-    marginRight: 4,
-    borderRadius: radius.pill,
-    background: color.primarySoft,
-    border: 'none',
-    color: color.primary,
-    fontSize: 13,
-    fontWeight: 600,
-  },
-  calendarCard: { background: color.surface, borderRadius: radius.lg, padding: '12px 8px', boxShadow: shadow.sm },
+  todayButton: { minHeight: 48, padding: '0 12px', background: 'none', border: 'none', color: color.primary, fontSize: size.body, fontWeight: 600 },
   weekRow: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 },
-  weekday: { textAlign: 'center', fontSize: 11, fontWeight: 600, color: color.muted },
-  weekendLabel: { color: color.faint },
+  weekday: { ...font.caption, textAlign: 'center', fontWeight: 600 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', rowGap: 2 },
   cell: { minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  dayCell: {
-    flexDirection: 'column',
-    background: 'transparent',
-    border: 'none',
-    gap: 3,
-    padding: 0,
-  },
+  dayCell: { flexDirection: 'column', background: 'transparent', border: 'none', gap: 3, padding: 0 },
   dayNumber: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: 15,
-    fontWeight: 400,
+    fontSize: size.body,
     color: color.text,
   },
-  // Today in indigo, the app's colour for "now"; red is kept for "not confirmed".
-  todayNumber: { color: color.indigo, fontWeight: 700 },
-  selectedNumber: { background: color.text, color: color.surface, fontWeight: 600 },
-  selectedToday: { background: color.indigo, color: '#fff', fontWeight: 600 },
-  dotRow: { display: 'flex', alignItems: 'center', gap: 3, height: 5 },
-  dot: { width: 5, height: 5, borderRadius: 3 },
-  dotUnconfirmed: { width: 6, height: 6, background: 'transparent', boxShadow: `inset 0 0 0 1.5px ${color.danger}` },
+  // Today is the accent; red is kept for "not confirmed".
+  todayNumber: { color: color.primary, fontWeight: 700 },
+  selectedNumber: { background: color.text, color: color.bg, fontWeight: 600 },
+  selectedToday: { background: color.primary, color: color.onPrimary, fontWeight: 700 },
+  dotRow: { display: 'flex', alignItems: 'center', gap: 3, height: 6 },
+  dot: { width: 6, height: 6, borderRadius: radius.pill },
+  dotUnconfirmed: { background: 'transparent', boxShadow: `inset 0 0 0 1.5px ${color.danger}` },
 
-  agendaHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0 4px 8px' },
-  agendaDate: { fontSize: 16, lineHeight: '21px', fontWeight: 700, color: color.text },
+  agenda: { marginTop: 16, paddingTop: 16, borderTop: `1px solid ${color.border}` },
+  agendaHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 4 },
+  agendaDate: { ...font.title3 },
   countText: { ...font.subhead },
-  agenda: { background: color.surface, borderRadius: radius.lg, boxShadow: shadow.sm, overflow: 'hidden' },
-  emptyDay: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '24px 0 20px' },
+  emptyDay: { padding: 16 },
   emptyText: { ...font.subhead },
   newRow: {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
     width: '100%',
-    minHeight: 50,
+    minHeight: 56,
     padding: '0 16px',
     background: 'transparent',
     border: 'none',
     color: color.primary,
-    fontSize: 14,
+    fontSize: size.body,
+    fontWeight: 600,
     textAlign: 'left',
   },
-  undatedNote: { ...font.footnote, textAlign: 'center', marginTop: 14, padding: '0 16px' },
+  undatedNote: { ...font.footnote, marginTop: 16 },
 }

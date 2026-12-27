@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSuppliers, recordPurchase, setStockCount } from '../api/reports'
 import { formatCurrency, formatQuantity } from '../utils/format'
 import { color, font, radius } from '../theme'
-import { Button, Chip, ChipRow, Field, Input, Segmented, Sheet } from './ui'
+import { Button, Chip, ChipRow, Field, InlineError, Input, Segmented, Sheet } from './ui'
 
 const MODES = [
   { key: 'delivery', label: 'Delivery' },
@@ -26,7 +26,8 @@ export default function StockSheet({ product: p, onClose, onSaved }) {
   const [unitCost, setUnitCost] = useState(unitCostOf(!!packs))
   const [suppliers, setSuppliers] = useState([])
   const [supplierId, setSupplierId] = useState(p.supplierId ?? null)
-  const [counted, setCounted] = useState(String(p.quantityOnHand ?? ''))
+  // A negative book quantity cannot be what is on a shelf, so it is not offered.
+  const [counted, setCounted] = useState(p.quantityOnHand >= 0 ? String(p.quantityOnHand) : '')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState(null)
 
@@ -82,7 +83,7 @@ export default function StockSheet({ product: p, onClose, onSaved }) {
       onClose={onClose}
       footer={
         <Button full style={{ marginTop: 14 }} disabled={isSaving} onClick={save}>
-          {isSaving ? 'Saving…' : mode === 'delivery' ? 'Save Delivery' : 'Save Count'}
+          {isSaving ? 'Saving…' : mode === 'delivery' ? 'Save delivery' : 'Save count'}
         </Button>
       }
     >
@@ -124,8 +125,8 @@ export default function StockSheet({ product: p, onClose, onSaved }) {
           </div>
           {qty > 0 && (
             <p style={styles.summary}>
-              +{formatQuantity(baseUnits, p.baseUnit)} → {formatQuantity((p.quantityOnHand ?? 0) + baseUnits, p.baseUnit)} on hand
-              {cost > 0 ? ` · ${formatCurrency(qty * cost)}` : ''}
+              {formatQuantity((p.quantityOnHand ?? 0) + baseUnits, p.baseUnit)} on hand after this delivery
+              {cost > 0 ? `, ${formatCurrency(qty * cost)} in total` : ''}
             </p>
           )}
           {suppliers.length > 0 && (
@@ -154,20 +155,12 @@ export default function StockSheet({ product: p, onClose, onSaved }) {
         </div>
       )}
 
-      {error && <p style={styles.error}>{error}</p>}
+      <InlineError style={{ marginTop: 12 }}>{error}</InlineError>
     </Sheet>
   )
 }
 
 const styles = {
-  stack: { display: 'flex', flexDirection: 'column', gap: 14 },
-  summary: { ...font.subhead, color: color.text, padding: '10px 12px', background: color.surfaceMuted, borderRadius: radius.md },
-  error: {
-    color: color.danger,
-    background: color.dangerSoft,
-    borderRadius: radius.md,
-    padding: '10px 12px',
-    fontSize: 13,
-    marginTop: 12,
-  },
+  stack: { display: 'flex', flexDirection: 'column', gap: 16 },
+  summary: { ...font.subhead, color: color.text, padding: '12px 14px', background: color.surfaceMuted, borderRadius: radius.md },
 }

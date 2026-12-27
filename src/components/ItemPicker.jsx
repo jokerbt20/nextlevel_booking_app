@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { formatCurrency } from '../utils/format'
-import { color, font, radius } from '../theme'
+import { color, font, size } from '../theme'
 import Icon from './Icon'
-import { Button, SearchField, Sheet, Stepper } from './ui'
+import { Button, Chip, ChipScroller, SearchField, Sheet, Stepper } from './ui'
 
 /** Items with no category still need a tab, and "Друго" beats a blank one. */
 const UNCATEGORISED = 'Друго'
@@ -92,45 +92,47 @@ export default function ItemPicker({
       }
     >
       {/* ── Category tabs ─────────────────────────────────────────── */}
-      <div className="no-scrollbar" style={styles.tabRow}>
-        <CategoryChip
+      <ChipScroller label="Category" value={term ? 'search' : category}>
+        <Chip
+          role="radio"
           active={!category && !term}
-          count={totalItems}
+          count={totalItems || undefined}
           onClick={() => {
             setCategory('')
             setSearch('')
           }}
         >
           All
-        </CategoryChip>
+        </Chip>
         {categories.map((name) => (
-          <CategoryChip
+          <Chip
+          role="radio"
             key={name}
             active={category === name && !term}
-            count={countByCategory.get(name)}
+            count={countByCategory.get(name) || undefined}
             onClick={() => {
               setCategory(name)
               setSearch('')
             }}
           >
             {name}
-          </CategoryChip>
+          </Chip>
         ))}
-      </div>
+      </ChipScroller>
 
-      <SearchField value={search} onChange={setSearch} placeholder="Search items" style={{ marginBottom: 12 }} />
+      <SearchField value={search} onChange={setSearch} placeholder="Search items" style={{ margin: '12px 0 4px' }} />
 
       {/* ── The list ──────────────────────────────────────────────── */}
-      <div style={styles.list}>
+      <div className="cell-list">
         {visible.length === 0 && <p style={styles.empty}>No items here.</p>}
         {visible.map((item) => {
           const qty = draft[item.key] ?? 0
           return (
-            <div key={item.key} style={{ ...styles.row, ...(qty > 0 ? styles.rowActive : {}) }}>
+            <div key={item.key} style={styles.row}>
               {/* Tapping the row itself adds one — the fastest path for the
                   common case of "one more of that". */}
               <button type="button" style={styles.rowTap} onClick={() => setQty(item.key, qty + 1)}>
-                <span style={styles.rowName}>{item.name}</span>
+                <span style={{ ...font.body, fontWeight: qty > 0 ? 600 : 400 }}>{item.name}</span>
                 <span style={styles.rowMeta}>
                   {showPrice ? formatCurrency(item.price) : ''}
                   {showPrice && item.stockNote ? ' · ' : ''}
@@ -152,7 +154,7 @@ export default function ItemPicker({
           <>
             {chosen.map(({ item, qty, key }) => (
               <div key={key} style={styles.basketRow}>
-                <span style={styles.qtyBadge}>{qty}</span>
+                <span style={styles.basketQty}>{qty}×</span>
                 <span style={styles.basketName}>{item.name}</span>
                 {showPrice && <span style={styles.basketPrice}>{formatCurrency(item.price * qty)}</span>}
                 <button
@@ -161,7 +163,7 @@ export default function ItemPicker({
                   aria-label={`Remove ${item.name}`}
                   onClick={() => setQty(key, 0)}
                 >
-                  <Icon name="xmark" size={14} strokeWidth={2.6} />
+                  <Icon name="xmark" size={18} strokeWidth={2.2} />
                 </button>
               </div>
             ))}
@@ -178,126 +180,35 @@ export default function ItemPicker({
   )
 }
 
-function CategoryChip({ active, count, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{ ...styles.chip, ...(active ? styles.chipActive : {}) }}
-    >
-      {children}
-      {/* Hidden at zero — a row of noughts is noise. */}
-      {count > 0 && <span style={styles.chipCount}>{count}</span>}
-    </button>
-  )
-}
-
 const styles = {
-  footer: { display: 'flex', gap: 10, marginTop: 16 },
-
-  tabRow: { display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, marginBottom: 12 },
-  chip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    whiteSpace: 'nowrap',
-    flexShrink: 0,
-    minHeight: 36,
-    padding: '0 14px',
-    borderRadius: radius.pill,
-    border: 'none',
-    background: color.surfaceMuted,
-    color: color.text,
-    fontWeight: 500,
-    fontSize: 13,
-  },
-  chipActive: { background: color.text, color: color.surface, fontWeight: 600 },
-  chipCount: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 20,
-    height: 20,
-    padding: '0 6px',
-    borderRadius: radius.pill,
-    background: color.primary,
-    color: color.onPrimary,
-    fontSize: 11,
-    fontWeight: 700,
-  },
-
-  list: { display: 'flex', flexDirection: 'column', gap: 6 },
-  empty: { ...font.subhead, textAlign: 'center', padding: '28px 0' },
-  row: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 58,
-    padding: '6px 8px 6px 14px',
-    borderRadius: radius.md,
-    background: color.surfaceMuted,
-    boxShadow: 'inset 0 0 0 1.5px transparent',
-    transition: 'box-shadow 0.15s ease, background-color 0.15s ease',
-  },
-  rowActive: { background: color.primarySoft, boxShadow: `inset 0 0 0 1.5px ${color.primary}` },
+  footer: { display: 'flex', gap: 8, marginTop: 12 },
+  empty: { ...font.subhead, textAlign: 'center', padding: '32px 0' },
+  row: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 64 },
   rowTap: {
     flex: 1,
     minWidth: 0,
-    minHeight: 44,
+    minHeight: 64,
     textAlign: 'left',
     background: 'none',
     border: 'none',
-    padding: 0,
+    padding: '8px 0',
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'center',
     color: color.text,
   },
-  rowName: {
-    display: 'block',
-    fontSize: 14,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  rowMeta: { display: 'block', fontSize: 11, color: color.muted, marginTop: 2 },
+  rowMeta: { ...font.footnote },
 
-  basket: {
-    marginTop: 16,
-    padding: '12px 14px',
-    borderRadius: radius.md,
-    background: color.surfaceMuted,
-  },
-  basketTitle: { ...font.overline, fontSize: 11, fontWeight: 600, marginBottom: 6 },
+  basket: { marginTop: 8, paddingTop: 16, borderTop: `1px solid ${color.border}` },
+  basketTitle: { ...font.title3 },
   basketEmpty: { ...font.subhead },
-  basketRow: { display: 'flex', alignItems: 'center', gap: 8, minHeight: 36 },
-  qtyBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 24,
-    height: 24,
-    padding: '0 7px',
-    borderRadius: radius.pill,
-    background: color.primarySoft,
-    color: color.primary,
-    fontSize: 11,
-    fontWeight: 700,
-    flexShrink: 0,
-  },
-  basketName: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 13,
-    color: color.text,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  basketPrice: { fontSize: 13, color: color.muted, flexShrink: 0 },
+  basketRow: { display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, marginRight: -14 },
+  basketQty: { minWidth: 28, fontSize: size.body, fontWeight: 600, color: color.muted, flexShrink: 0 },
+  basketName: { ...font.body, flex: 1, minWidth: 0 },
+  basketPrice: { ...font.subhead, flexShrink: 0 },
   remove: {
-    width: 36,
-    height: 36,
+    width: 48,
+    height: 48,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -306,12 +217,5 @@ const styles = {
     color: color.muted,
     flexShrink: 0,
   },
-  basketTotal: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    borderTop: `0.5px solid ${color.border}`,
-    marginTop: 6,
-    paddingTop: 10,
-    fontSize: 14,
-  },
+  basketTotal: { display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${color.border}`, padding: '12px 0', fontSize: size.body },
 }

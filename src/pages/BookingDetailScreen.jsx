@@ -21,26 +21,29 @@ import {
 } from '../utils/format'
 import Header, { BarButton } from '../components/Header'
 import Icon from '../components/Icon'
-import { BookingFlags, DateTile, PartyBadges, packageMist } from '../components/BookingRow'
+import Screen from '../components/Screen'
+import { BookingState, packageWash, partyTitle } from '../components/BookingRow'
+import { toast } from '../lib/toast'
 import EditBookingScreen from './EditBookingScreen'
 import ConsumptionScreen from './ConsumptionScreen'
 import SupplierOrderSheet from '../components/SupplierOrderSheet'
 import CrewSheet from '../components/CrewSheet'
 import {
   Badge,
-  IconTile,
   Button,
+  Callout,
   ErrorState,
   Field,
   Input,
   ListRow,
+  PackageName,
   Row,
   Section,
   Segmented,
   Sheet,
   SkeletonList,
 } from '../components/ui'
-import { color, font, shadow } from '../theme'
+import { color, font, radius, size } from '../theme'
 
 export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
   const { isAdmin } = useAuth()
@@ -71,7 +74,9 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
     try {
       setBooking(await getBooking(bookingId))
     } catch (err) {
-      setError(err.message)
+      // A booking already on screen stays readable when a refresh fails.
+      if (booking) toast(err.message)
+      else setError(err.message)
     } finally {
       setIsLoading(false)
     }
@@ -93,7 +98,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
       await load()
       onChanged?.()
     } catch (err) {
-      alert(err.message)
+      toast(err.message)
     } finally {
       setIsBusy(false)
     }
@@ -115,54 +120,14 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
     setReschedule(null)
   }
 
-  if (isLoading) {
+  if (isLoading || error || !booking) {
     return (
-      <div>
+      <Screen label="Booking">
         <Header title="Booking" onBack={onBack} backLabel="Bookings" />
         <div style={styles.container}>
-          <SkeletonList count={3} />
+          {isLoading ? <SkeletonList count={5} /> : <ErrorState message={error} onRetry={load} />}
         </div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div>
-        <Header title="Booking" onBack={onBack} backLabel="Bookings" />
-        <ErrorState message={error} onRetry={load} />
-      </div>
-    )
-  }
-
-  if (!booking) return null
-
-  if (isEditing) {
-    return (
-      <EditBookingScreen
-        booking={booking}
-        onCancel={() => setIsEditing(false)}
-        onSaved={async () => {
-          setIsEditing(false)
-          await load()
-          onChanged?.()
-        }}
-      />
-    )
-  }
-
-  if (isEditingConsumption) {
-    return (
-      <ConsumptionScreen
-        booking={booking}
-        onBack={() => setIsEditingConsumption(false)}
-        // Recording consumption changes the booking's cost and profit, so the
-        // detail behind this screen is stale the moment anything is added.
-        onChanged={async () => {
-          await load()
-          onChanged?.()
-        }}
-      />
+      </Screen>
     )
   }
 
@@ -188,10 +153,16 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
     run(() => (next === 'confirmed' ? confirmBooking(bookingId) : updateBookingStatus(bookingId, next)))
   }
 
+  const facts = [
+    booking.kidsCount != null && `${booking.kidsCount} kids`,
+    booking.adultsCount > 0 && `${booking.adultsCount} adults`,
+    booking.girlsNeeded > 0 && `${booking.girlsNeeded} ${booking.girlsNeeded === 1 ? 'girl' : 'girls'} needed`,
+  ].filter(Boolean)
+
   return (
-    <div>
+    <Screen label="Booking">
       <Header
-        title=""
+        title={customerName || 'Unknown customer'}
         onBack={onBack}
         backLabel="Bookings"
         right={
@@ -204,45 +175,29 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
       />
 
       <div style={styles.container}>
-        {/* Who and when — the thing you open the screen to find out — on the
-            same package mist and badges as the booking's row in the list. */}
-        <div style={{ ...styles.hero, backgroundImage: packageMist(tierColor(booking.tierId), 22) }}>
-          <div style={styles.heroTop}>
-            <DateTile iso={booking.eventDate} size="lg" />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <h1 style={styles.heroName}>{customerName || 'Unknown customer'}</h1>
-              <p style={styles.heroWhen}>
-                {formatLongDate(booking.eventDate)}
-                {time ? ` · ${time}` : ''}
-              </p>
-              {booking.kidName && (
-                <p style={styles.heroKid}>
-                  <Icon name="balloon" size={14} strokeWidth={2.2} style={{ color: color.pink }} />
-                  {booking.kidAge != null ? `${booking.kidName} turns ${booking.kidAge}` : `${booking.kidName}’s party`}
-                </p>
-              )}
-            </div>
-          </div>
-          <PartyBadges
-            booking={{ ...booking, suggestedCrew: booking.girlsNeeded }}
-            accent={tierColor(booking.tierId)}
-            style={{ marginTop: 14 }}
-          />
-          {/* The order card right below speaks for the call, so only status shows here. */}
-          <BookingFlags
-            booking={booking}
-            showCall={false}
-            upcoming={!booking.eventDate || new Date(booking.eventDate).getTime() >= Date.now()}
-            style={{ marginTop: 6 }}
-          />
+        {/* Whose party, when, and how big: what the screen is opened to find out. */}
+        <div style={{ ...styles.hero, background: packageWash(tierColor(booking.tierId)) }}>
+          <h2 style={styles.heroTitle}>{booking.kidName ? partyTitle(booking) : 'Birthday party'}</h2>
+          <p style={styles.heroWhen}>
+            {formatLongDate(booking.eventDate)}
+            {time ? ` at ${time}` : ''}
+          </p>
+          <p style={styles.heroFacts}>
+            <PackageName name={booking.tierName} accent={tierColor(booking.tierId)} />
+            {facts.map((f) => (
+              <span key={f}>{f}</span>
+            ))}
+            {booking.status !== 'confirmed' && (
+              <BookingState booking={booking} showCall={false} style={{ fontSize: size.body, lineHeight: '21px' }} />
+            )}
+          </p>
         </div>
 
-        {/* One tap to reach the parent, like the action row in Contacts. */}
         {(phone || email) && (
           <div style={styles.quick}>
-            <QuickAction icon="phone" label="Call" href={phone ? `tel:${phone}` : null} />
-            <QuickAction icon="message" label="Message" href={phone ? `sms:${phone}` : null} />
-            <QuickAction icon="mail" label="Email" href={email ? `mailto:${email}` : null} />
+            {phone && <QuickAction icon="phone" label="Call" href={`tel:${phone}`} />}
+            {phone && <QuickAction icon="message" label="Message" href={`sms:${phone}`} />}
+            {email && <QuickAction icon="mail" label="Email" href={`mailto:${email}`} />}
           </div>
         )}
 
@@ -256,6 +211,13 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           onToggle={() => run(() => setOrderComplete(bookingId, !booking.isOrderComplete))}
         />
 
+        {/* Notes carry allergies and special requests, so they come before the rest. */}
+        {freeText && (
+          <Section title="Notes">
+            <p style={styles.notesText}>{freeText}</p>
+          </Section>
+        )}
+
         {isAdmin && (
           <Section title="Status" footer={STATUS_HINT[booking.status]}>
             <Segmented
@@ -266,22 +228,32 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           </Section>
         )}
 
-        <Section title="Party">
-          {booking.kidName && <Row icon="balloon" tint={color.pink} label="Birthday child" value={booking.kidName} bold />}
-          {booking.kidAge != null && (
-            <Row icon="sparkles" tint={color.pink} label="Turning" value={String(booking.kidAge)} bold />
+        {/* What is done to a party on the day. Ordering the food is for everyone:
+            it is not an edit and carries no prices, as on the web. */}
+        <Section>
+          <ListRow icon="truck" title="Order food" detail="Viber" onClick={() => setIsOrderingFood(true)} />
+          {isAdmin && (
+            <>
+              <ListRow
+                icon="cup"
+                title="Drinks & snacks"
+                detail="Record"
+                disabled={isBusy}
+                onClick={() => setIsEditingConsumption(true)}
+              />
+              <ListRow
+                icon="clock"
+                title="Reschedule"
+                disabled={isBusy}
+                onClick={() =>
+                  setReschedule({
+                    date: toDateKey(booking.eventDate) || toDateKey(new Date().toISOString()),
+                    slot: toTimeKey(booking.eventDate) || '17:00',
+                  })
+                }
+              />
+            </>
           )}
-          <Row icon="people" tint={color.teal} label="Kids" value={String(booking.kidsCount ?? 0)} bold />
-          {booking.adultsCount > 0 && (
-            <Row icon="person" tint="var(--label-2)" label="Adults" value={String(booking.adultsCount)} bold />
-          )}
-          <Row
-            icon="sparkles"
-            tint={color.violet}
-            label="Girls needed"
-            value={booking.girlsNeeded > 0 ? String(booking.girlsNeeded) : 'Not set'}
-            bold={booking.girlsNeeded > 0}
-          />
         </Section>
 
         {crew && (
@@ -293,52 +265,28 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           />
         )}
 
-        {/* The food order in the three groups the kitchen reads it by — pizzas,
-            platters, everything else — each line with its count and whether the
-            package covers it. Replaces the old Included / Pizzas / Paid split,
-            which scattered one order over three sections. */}
+        {/* The food order in the three groups the kitchen reads it by: pizzas,
+            platters, everything else, each line with its count and whether the
+            package covers it. */}
         <FoodOrder lines={foodLines} pizzaNote={hasPizzaItems ? null : pizzaLine} />
 
-        {freeText && (
-          // Notes carry allergies and special requests, so they are marked, not buried.
-          <Section title="Notes" style={styles.notesCard}>
-            <p style={styles.notesText}>{freeText}</p>
-          </Section>
-        )}
-
         <Section title="Contact">
-          <Row
-            icon="phone"
-            tint={color.success}
-            label="Phone"
-            value={phone ? <a href={`tel:${phone}`}>{phone}</a> : '—'}
-          />
-          <Row
-            icon="mail"
-            tint={color.primary}
-            label="Email"
-            value={email ? <a href={`mailto:${email}`}>{email}</a> : '—'}
-          />
+          <Row label="Phone" value={phone ? <a href={`tel:${phone}`}>{phone}</a> : 'Not given'} />
+          <Row label="Email" value={email ? <a href={`mailto:${email}`}>{email}</a> : 'Not given'} />
         </Section>
 
-        {/* Operators see what the customer pays — they run the party. Cost and
+        {/* Operators see what the customer pays, because they run the party. Cost and
             profit are the owner's numbers and never leave the admin role. */}
         <Section title="Totals">
-          <Row label="Total price" value={formatCurrency(booking.totalPrice)} bold color={color.text} />
+          <Row label="Total price" value={formatCurrency(booking.totalPrice)} bold />
           {isAdmin && (
             <>
               <Row label="Cost" value={formatCurrency(booking.totalCost)} />
               <Row
                 label="Profit"
                 value={
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    {booking.totalPrice > 0 && (
-                      <Badge tone={booking.profit >= 0 ? 'success' : 'danger'}>
-                        {Math.round((booking.profit / booking.totalPrice) * 100)}%
-                      </Badge>
-                    )}
-                    {formatCurrency(booking.profit)}
-                  </span>
+                  formatCurrency(booking.profit) +
+                  (booking.totalPrice > 0 ? ` (${Math.round((booking.profit / booking.totalPrice) * 100)}%)` : '')
                 }
                 bold
                 color={booking.profit >= 0 ? color.success : color.danger}
@@ -347,54 +295,40 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           )}
         </Section>
 
-        {/* For everyone: ordering the food is not an edit, and the endpoint
-            carries no prices, so operators get it too — as on the web. */}
-        <Section>
-          <ListRow
-            icon="truck"
-            tint={color.primary}
-            title="Order Food"
-            detail="Viber"
-            onClick={() => setIsOrderingFood(true)}
-          />
-        </Section>
-
         {isAdmin ? (
-          <>
-            <Section>
-              <ListRow
-                icon="cup"
-                tint="var(--purple)"
-                title="Drinks & Snacks"
-                detail="Record"
-                disabled={isBusy}
-                onClick={() => setIsEditingConsumption(true)}
-              />
-              <ListRow
-                icon="clock"
-                tint="var(--orange)"
-                title="Reschedule"
-                disabled={isBusy}
-                onClick={() =>
-                  setReschedule({
-                    date: toDateKey(booking.eventDate) || toDateKey(new Date().toISOString()),
-                    slot: toTimeKey(booking.eventDate) || '17:00',
-                  })
-                }
-              />
-            </Section>
-
-            <Section footer="Cancelling deletes the booking permanently.">
-              <ListRow destructive title="Cancel Booking" disabled={isBusy} onClick={handleCancel} />
-            </Section>
-          </>
+          <Section footer="Cancelling deletes the booking permanently.">
+            <ListRow destructive icon="trash" title="Cancel booking" disabled={isBusy} onClick={handleCancel} />
+          </Section>
         ) : (
-          <p style={styles.readOnly}>
-            <Icon name="lock" size={15} strokeWidth={2} style={{ display: 'inline', verticalAlign: '-2px' }} /> You
-            have view-only access. Ask an administrator to change this booking.
-          </p>
+          <p style={font.footnote}>You have view-only access. Ask an administrator to change this booking.</p>
         )}
       </div>
+
+      {isEditing && (
+        <EditBookingScreen
+          booking={booking}
+          onCancel={() => setIsEditing(false)}
+          onSaved={async () => {
+            setIsEditing(false)
+            toast('Changes saved', 'success')
+            await load()
+            onChanged?.()
+          }}
+        />
+      )}
+
+      {isEditingConsumption && (
+        <ConsumptionScreen
+          booking={booking}
+          onBack={() => setIsEditingConsumption(false)}
+          // Recording consumption changes the booking's cost and profit, so the
+          // detail behind this screen is stale the moment anything is added.
+          onChanged={async () => {
+            await load()
+            onChanged?.()
+          }}
+        />
+      )}
 
       {isPickingCrew && crew && (
         <CrewSheet
@@ -422,7 +356,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           onClose={() => setReschedule(null)}
           footer={
             <Button full style={{ marginTop: 16 }} onClick={submitReschedule}>
-              Save New Date
+              Save new date
             </Button>
           }
         >
@@ -444,20 +378,20 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
           </div>
         </Sheet>
       )}
-    </div>
+    </Screen>
   )
 }
 
 const STATUS_OPTIONS = [
   { key: 'pending', label: 'Pending' },
-  { key: 'in_plan', label: 'In Plan' },
+  { key: 'in_plan', label: 'In plan' },
   { key: 'confirmed', label: 'Confirmed' },
 ]
 
 const STATUS_HINT = {
   pending: 'Came in from the website and still needs a decision.',
-  in_plan: 'Penciled in — the date is not final yet.',
-  confirmed: 'Locked in — the slot is held and the customer has been told.',
+  in_plan: 'Penciled in. The date is not final yet.',
+  confirmed: 'Locked in. The slot is held and the customer has been told.',
 }
 
 function FoodOrder({ lines, pizzaNote }) {
@@ -467,22 +401,21 @@ function FoodOrder({ lines, pizzaNote }) {
   if (groups.length === 0) return null
 
   return (
-    <Section title="Food & Extras">
+    <Section title="Food & extras">
       {groups.map((g) => {
         const count = g.lines.reduce((n, l) => n + Number(l.quantity || 0), 0)
         return (
           <div key={g.key} className="ios-row" style={styles.foodGroup}>
             <div style={styles.foodHead}>
-              <IconTile name={g.icon} tint={g.tint} size={26} />
               <span style={styles.foodLabel}>{g.label}</span>
-              {count > 0 && <Badge tone="slate">{count}</Badge>}
+              {count > 0 && <span style={font.subhead}>{count}</span>}
             </div>
             {g.lines.map((line) => (
               <div key={line.id} style={styles.foodLine}>
                 <span style={styles.qty}>{Number(line.quantity)}×</span>
                 <span style={styles.foodName}>{line.name}</span>
                 {line.included ? (
-                  <Badge tone="slate">Included</Badge>
+                  <span style={font.footnote}>Included</span>
                 ) : (
                   <span style={styles.foodPrice}>{formatCurrency(line.lineTotal)}</span>
                 )}
@@ -508,18 +441,20 @@ function CrewSection({ crew, needed, canEdit, onEdit }) {
       action={
         needed > 0 ? (
           <Badge tone={short ? 'warning' : 'success'}>
-            {crew.length}/{needed} {short ? `· ${needed - crew.length} more needed` : '· enough'}
+            {short ? `${crew.length} of ${needed}, ${needed - crew.length} more needed` : `${crew.length} of ${needed}`}
           </Badge>
         ) : null
       }
     >
       {crew.length === 0 ? (
-        <p style={{ ...font.subhead }}>Nobody is on this party yet.</p>
+        <p style={font.subhead}>
+          Nobody is on this party yet.{needed > 0 ? '' : ' Girls needed is not set.'}
+        </p>
       ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {crew.map((a) => (
             <span key={a.id} style={{ ...styles.crewChip, ...(a.isOnTimeOff ? styles.crewChipOff : {}) }}>
-              <span style={{ ...styles.crewDot, background: a.staffColorHex || color.violet }} />
+              <span style={{ ...styles.crewDot, background: a.staffColorHex || color.muted }} />
               {a.staffName}
               {a.isOnTimeOff && <span style={{ color: color.danger, fontWeight: 600 }}> · day off</span>}
             </span>
@@ -527,8 +462,8 @@ function CrewSection({ crew, needed, canEdit, onEdit }) {
         </div>
       )}
       {canEdit && (
-        <Button variant="tinted" size="small" onClick={onEdit} style={{ alignSelf: 'flex-start' }}>
-          <Icon name="people" size={15} strokeWidth={2.4} /> {crew.length ? 'Change Crew' : 'Assign Crew'}
+        <Button variant="tinted" size="small" onClick={onEdit}>
+          {crew.length ? 'Change crew' : 'Assign crew'}
         </Button>
       )}
     </Section>
@@ -548,145 +483,85 @@ function OrderCard({ booking, canEdit, busy, onToggle }) {
     : null
 
   return (
-    <div
-      style={{
-        ...styles.order,
-        background: ready ? color.successSoft : color.warningSoft,
-      }}
-    >
-      <span style={{ ...styles.orderIcon, background: ready ? color.success : color.warning }}>
-        <Icon name={ready ? 'check' : 'phone'} size={18} strokeWidth={2.4} />
-      </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={styles.orderTitle}>{ready ? 'Order ready' : 'Needs a call'}</p>
-        <p style={styles.orderText}>
-          {ready
-            ? when
-              ? `Food and extras are settled · marked ${when}`
-              : 'Food and extras are settled.'
-            : canEdit
-              ? 'The customer hasn’t finished their order. Call them, then mark it ready.'
-              : 'The customer hasn’t finished their order yet.'}
-        </p>
-        {canEdit && (
-          <Button
-            size="small"
-            variant={ready ? 'neutral' : 'primary'}
-            disabled={busy}
-            onClick={onToggle}
-            style={{ marginTop: 10 }}
-          >
-            {ready ? 'Reopen Order' : (
-              <>
-                <Icon name="check" size={15} strokeWidth={2.6} /> Mark Order Ready
-              </>
-            )}
-          </Button>
-        )}
-      </div>
-    </div>
+    <Callout tone={ready ? 'success' : 'warning'} icon={ready ? 'check' : 'phone'}>
+      <p style={font.headline}>{ready ? 'Order ready' : 'Needs a call'}</p>
+      <p style={{ ...font.subhead, color: color.text }}>
+        {ready
+          ? when
+            ? `Food and extras are settled. Marked ${when}.`
+            : 'Food and extras are settled.'
+          : canEdit
+            ? 'The customer hasn’t finished their order. Call them, then mark it ready.'
+            : 'The customer hasn’t finished their order yet.'}
+      </p>
+      {canEdit && (
+        <Button
+          size="small"
+          variant={ready ? 'quiet' : 'primary'}
+          disabled={busy}
+          onClick={onToggle}
+          style={{ marginTop: 12 }}
+        >
+          {ready ? 'Reopen order' : 'Mark order ready'}
+        </Button>
+      )}
+    </Callout>
   )
 }
 
 function QuickAction({ icon, label, href }) {
-  const disabled = !href
   return (
-    <a
-      href={href ?? undefined}
-      aria-disabled={disabled}
-      className="pressable"
-      style={{ ...styles.quickAction, ...(disabled ? { opacity: 0.4, pointerEvents: 'none' } : {}) }}
-    >
-      <Icon name={icon} size={22} strokeWidth={2} />
-      <span style={styles.quickLabel}>{label}</span>
+    <a href={href} className="pressable" style={styles.quickAction}>
+      <Icon name={icon} size={20} strokeWidth={2} />
+      {label}
     </a>
   )
 }
 
 const styles = {
-  container: { padding: '8px 16px 48px', display: 'flex', flexDirection: 'column', gap: 22 },
+  container: { padding: '4px 16px calc(var(--inset-bottom) + 32px)', display: 'flex', flexDirection: 'column', gap: 20 },
 
-  hero: {
-    padding: '16px 16px 16px',
-    borderRadius: 22,
-    backgroundColor: color.surface,
-    boxShadow: shadow.md,
-  },
-  heroTop: { display: 'flex', alignItems: 'center', gap: 14 },
-  heroName: { ...font.title1, overflowWrap: 'anywhere' },
-  heroWhen: { ...font.subhead, marginTop: 2 },
-  heroKid: { ...font.subhead, color: color.text, marginTop: 3, display: 'flex', alignItems: 'center', gap: 5 },
+  hero: { padding: 16, borderRadius: radius.lg },
+  heroTitle: { ...font.title1, overflowWrap: 'anywhere' },
+  heroWhen: { ...font.body, marginTop: 2 },
+  heroFacts: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 12, ...font.headline },
 
-  quick: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginTop: -10 },
+  quick: { display: 'flex', gap: 8, marginTop: -8 },
   quickAction: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    minHeight: 60,
-    borderRadius: 14,
-    background: color.surface,
-    boxShadow: shadow.sm,
-    color: color.primary,
-    textDecoration: 'none',
-  },
-  order: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    marginTop: -8,
-  },
-  orderIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    color: '#fff',
+    flex: 1,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    flexShrink: 0,
+    gap: 8,
+    minHeight: 48,
+    borderRadius: radius.md,
+    background: color.primarySoft,
+    color: color.primaryDark,
+    fontSize: size.callout,
+    fontWeight: 600,
   },
-  orderTitle: { fontSize: 14, fontWeight: 600, color: color.text, lineHeight: '19px' },
-  orderText: { fontSize: 12, color: color.muted, marginTop: 2, lineHeight: 1.4 },
-  quickLabel: { fontSize: 11, fontWeight: 500 },
 
-  notesText: { fontSize: 14, lineHeight: 1.45, color: color.text, whiteSpace: 'pre-wrap' },
-  foodGroup: { display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 0' },
-  foodHead: { display: 'flex', alignItems: 'center', gap: 10 },
-  foodLabel: { flex: 1, fontSize: 14, fontWeight: 600, color: color.text },
-  foodLine: { display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 36, minHeight: 26 },
-  qty: {
-    minWidth: 30,
-    textAlign: 'center',
-    padding: '1px 6px',
-    borderRadius: 999,
-    background: color.surfaceMuted,
-    color: color.text,
-    fontSize: 12,
-    fontWeight: 700,
-    flexShrink: 0,
-  },
-  foodName: { flex: 1, minWidth: 0, fontSize: 14, color: color.text },
-  foodPrice: { fontSize: 13, fontWeight: 600, color: color.text, flexShrink: 0 },
-  foodNote: { fontSize: 13, color: color.muted, paddingLeft: 36 },
-  notesCard: { background: color.warningSoft, boxShadow: `inset 3px 0 0 ${color.warning}` },
+  notesText: { ...font.body, whiteSpace: 'pre-wrap' },
+
+  foodGroup: { padding: '12px 0' },
+  foodHead: { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 4 },
+  foodLabel: { ...font.headline },
+  foodLine: { display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 0' },
+  qty: { minWidth: 28, fontSize: size.body, fontWeight: 600, color: color.muted, flexShrink: 0 },
+  foodName: { ...font.body, flex: 1, minWidth: 0 },
+  foodPrice: { fontSize: size.callout, fontWeight: 600, flexShrink: 0 },
+  foodNote: { ...font.body },
 
   crewChip: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 6,
-    padding: '5px 11px',
-    borderRadius: 999,
+    gap: 8,
+    padding: '7px 12px',
+    borderRadius: radius.pill,
     background: color.surfaceMuted,
-    fontSize: 13,
+    fontSize: size.callout,
     fontWeight: 500,
-    color: color.text,
   },
   crewChipOff: { background: color.dangerSoft },
-  crewDot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
-
-  readOnly: { ...font.footnote, textAlign: 'center', lineHeight: 1.5, padding: '0 24px' },
+  crewDot: { width: 9, height: 9, borderRadius: radius.pill, flexShrink: 0 },
 }

@@ -7,9 +7,9 @@ import {
   setExpensePaid,
 } from '../api/reports'
 import { formatCurrency } from '../utils/format'
-import { color, font, radius } from '../theme'
+import { color, font, radius, size } from '../theme'
 import Icon from './Icon'
-import { Badge, Button, Chip, ChipRow, Field, Input, SkeletonList } from './ui'
+import { Badge, Button, Chip, ChipRow, Field, InlineError, Input, SkeletonList } from './ui'
 
 /** The server's five categories, in the words the owner uses. */
 export const EXPENSE_CATEGORIES = [
@@ -82,9 +82,24 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
   const total = bills.reduce((s, b) => s + Number(b.amount || 0), 0)
   const unpaid = bills.filter((b) => !b.isPaid).reduce((s, b) => s + Number(b.amount || 0), 0)
 
+  const form = isAdding && (
+    <AddBillForm
+      year={year}
+      month={month}
+      onCancel={() => setIsAdding(false)}
+      onAdded={async () => {
+        setIsAdding(false)
+        await load()
+        onChanged?.()
+      }}
+    />
+  )
+
   return (
     <div>
-      {error && <p style={styles.error}>{error}</p>}
+      {/* Opened to add something: the form is what they came for, so it goes first. */}
+      {startAdding && form}
+      <InlineError style={{ marginBottom: 12 }}>{error}</InlineError>
 
       {bills.length === 0 && !isAdding && (
         <div style={styles.empty}>
@@ -106,15 +121,17 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
                 aria-pressed={b.isPaid}
                 disabled={busyId === b.id}
                 onClick={() => togglePaid(b)}
-                style={{ ...styles.check, ...(b.isPaid ? styles.checkOn : {}) }}
+                style={styles.checkTap}
               >
-                {b.isPaid && <Icon name="check" size={15} strokeWidth={3} />}
+                <span style={{ ...styles.check, ...(b.isPaid ? styles.checkOn : {}) }}>
+                  {b.isPaid && <Icon name="check" size={15} strokeWidth={3} />}
+                </span>
               </button>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ ...styles.name, ...(b.isPaid ? { color: color.muted } : {}) }}>{b.name}</span>
                 <span style={font.footnote}>
                   {categoryLabel(b.category)}
-                  {b.dueDay ? ` · due on the ${b.dueDay}.` : ''}
+                  {b.dueDay ? `, due on day ${b.dueDay}` : ''}
                 </span>
               </span>
               {b.isOverdue ? (
@@ -126,27 +143,17 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
             </div>
           ))}
           <div style={{ ...styles.row, minHeight: 40 }}>
-            <span style={{ flex: 1, fontWeight: 700, fontSize: 14 }}>Total</span>
+            <span style={{ flex: 1, ...font.headline }}>Total</span>
             {unpaid > 0 && <span style={{ ...font.footnote, color: color.warning }}>{formatCurrency(unpaid)} unpaid</span>}
             <span style={{ ...styles.amount, fontWeight: 700 }}>{formatCurrency(total)}</span>
           </div>
         </div>
       )}
 
-      {isAdding ? (
-        <AddBillForm
-          year={year}
-          month={month}
-          onCancel={() => setIsAdding(false)}
-          onAdded={async () => {
-            setIsAdding(false)
-            await load()
-            onChanged?.()
-          }}
-        />
-      ) : (
+      {!startAdding && form}
+      {!isAdding && (
         <Button variant="tinted" full onClick={() => setIsAdding(true)} style={{ marginTop: 12 }}>
-          <Icon name="plus" size={16} strokeWidth={2.6} /> Add Expense
+          <Icon name="plus" size={18} strokeWidth={2.4} /> Add expense
         </Button>
       )}
     </div>
@@ -211,7 +218,7 @@ function AddBillForm({ year, month, onCancel, onAdded }) {
 
   return (
     <form onSubmit={save} style={styles.form}>
-      <p style={styles.formTitle}>New Expense</p>
+      <p style={styles.formTitle}>New expense</p>
 
       {templates.length > 0 && (
         <Field label="Usual bills">
@@ -264,14 +271,14 @@ function AddBillForm({ year, month, onCancel, onAdded }) {
         Already paid
       </button>
 
-      {error && <p style={styles.error}>{error}</p>}
+      <InlineError style={{ marginBottom: 12 }}>{error}</InlineError>
 
       <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSaving} style={{ flex: 1 }}>
           Cancel
         </Button>
         <Button type="submit" disabled={isSaving} style={{ flex: 2 }}>
-          {isSaving ? 'Saving…' : 'Save Expense'}
+          {isSaving ? 'Saving…' : 'Save expense'}
         </Button>
       </div>
     </form>
@@ -279,55 +286,25 @@ function AddBillForm({ year, month, onCancel, onAdded }) {
 }
 
 const styles = {
-  error: {
-    color: color.danger,
-    background: color.dangerSoft,
-    borderRadius: radius.md,
-    padding: '10px 12px',
-    fontSize: 13,
-    margin: '0 0 10px',
-  },
-  empty: { padding: '6px 0 4px' },
-  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 52, padding: '6px 0' },
+  empty: { padding: '4px 0' },
+  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 60 },
+  // The target is the full 48 even though the circle drawn in it is smaller.
+  checkTap: { width: 48, height: 48, margin: '0 -6px 0 -11px', padding: 0, background: 'none', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   check: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: radius.pill,
     flexShrink: 0,
-    border: 'none',
-    background: 'transparent',
     boxShadow: `inset 0 0 0 1.5px ${color.faint}`,
-    color: '#fff',
+    color: color.onPrimary,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 0,
   },
   checkOn: { background: color.success, boxShadow: 'none' },
-  name: { display: 'block', fontSize: 14, fontWeight: 500, color: color.text },
-  amount: { fontSize: 14, fontWeight: 600, color: color.text, flexShrink: 0 },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    marginTop: 14,
-    padding: 14,
-    borderRadius: radius.lg,
-    // Outlined, not filled: the fields inside already use the fill colour.
-    boxShadow: `inset 0 0 0 1px ${color.border}`,
-  },
-  formTitle: { ...font.headline },
-  paidToggle: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 44,
-    background: 'none',
-    border: 'none',
-    padding: 0,
-    fontSize: 14,
-    fontWeight: 500,
-    color: color.text,
-    textAlign: 'left',
-  },
+  name: { ...font.body, display: 'block', fontWeight: 500 },
+  amount: { fontSize: size.callout, fontWeight: 600, flexShrink: 0 },
+  form: { display: 'flex', flexDirection: 'column', gap: 16, padding: '4px 0 20px' },
+  formTitle: { ...font.title3 },
+  paidToggle: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, background: 'none', border: 'none', padding: 0, ...font.body, textAlign: 'left' },
 }

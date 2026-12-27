@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   getAdminAddons,
   getAdminBookingProducts,
@@ -23,7 +23,9 @@ import {
   toBookingItems,
 } from '../lib/catalogue'
 import { formatCurrency, toDateKey, toTimeKey } from '../utils/format'
-import { color, font, radius, shadow } from '../theme'
+import { tierAccent } from '../lib/tiers'
+import { useUnsaved } from '../lib/unsaved'
+import { color, font, radius, size } from '../theme'
 import Icon from './Icon'
 import {
   Badge,
@@ -31,7 +33,7 @@ import {
   Chip,
   ChipRow,
   Field,
-  IconTile,
+  InlineError,
   Input,
   Section,
   Segmented,
@@ -53,7 +55,7 @@ function slotsForDate(dateStr) {
 
 const STATUSES = [
   { key: 'pending', label: 'Pending' },
-  { key: 'in_plan', label: 'In Plan' },
+  { key: 'in_plan', label: 'In plan' },
   { key: 'confirmed', label: 'Confirmed' },
 ]
 
@@ -66,7 +68,7 @@ const STATUSES = [
  * prefills from the booking's real lines rather than re-deriving quantities from
  * the legacy repeated-id array and the notes text.
  */
-export default function BookingForm({ booking, initialDate, onSaved, onCancel }) {
+export default function BookingForm({ booking, initialDate, onSaved }) {
   const isEdit = !!booking
 
   const [tiers, setTiers] = useState([])
@@ -77,6 +79,11 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
   const [error, setError] = useState(null)
   const [errs, setErrs] = useState({})
   const [showPizza, setShowPizza] = useState(false)
+
+  // Anything the person changed; leaving then asks first.
+  const [isDirty, setIsDirty] = useState(false)
+  useUnsaved(isDirty)
+  const formRef = useRef(null)
 
   const initialNotes = splitNotes(booking?.notes)
 
@@ -164,7 +171,9 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
   }, [form.eventDate])
 
   function update(patch) {
+    setIsDirty(true)
     setForm((prev) => ({ ...prev, ...patch }))
+    setError(null)
     setErrs((prev) => {
       const next = { ...prev }
       Object.keys(patch).forEach((k) => delete next[k])
@@ -244,6 +253,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
   }, [selectedTier, kids, catalogue, kidsQty, adultsQty])
 
   function setQty(setter, key, n) {
+    setIsDirty(true)
     setter((prev) => {
       const next = { ...prev }
       if (n <= 0) delete next[key]
@@ -253,6 +263,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
   }
 
   function setPizza(key, n) {
+    setIsDirty(true)
     setPizzaTouched(true)
     setPizzaQtyMap((prev) => {
       const total = Object.values(prev).reduce((s, v) => s + v, 0)
@@ -274,7 +285,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
     if (!form.customerLastName.trim()) e.customerLastName = 'Required'
     if (form.kidAge.trim() && !/^\d+$/.test(form.kidAge.trim())) e.kidAge = 'Numbers only'
     if (form.girlsNeeded.trim() && !(/^\d+$/.test(form.girlsNeeded.trim()) && Number(form.girlsNeeded) <= 10))
-      e.girlsNeeded = '0–10'
+      e.girlsNeeded = '0 to 10'
     if (form.customerEmail.trim() && !/^\S+@\S+\.\S+$/.test(form.customerEmail.trim()))
       e.customerEmail = 'Not a valid email'
     if (form.eventDate && !form.slot) e.slot = 'Choose a time slot'
@@ -285,7 +296,16 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
   async function handleSubmit(e) {
     e.preventDefault()
     setError(null)
-    if (!validate()) return
+    if (!validate()) {
+      setError('Some fields need fixing. They are marked in red.')
+      // The button is at the bottom and the fields are not: go to the first one.
+      requestAnimationFrame(() => {
+        const first = formRef.current?.querySelector('[data-error]')
+        first?.scrollIntoView({ block: 'center' })
+        first?.querySelector('input')?.focus({ preventScroll: true })
+      })
+      return
+    }
     if (tierIncludesPizza && !pizzaComplete) {
       setError(`Choose all ${pizzaAllowance} pizzas included with this package.`)
       setShowPizza(true)
@@ -331,6 +351,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
     try {
       if (isEdit) await updateBooking(booking.id, body)
       else await createAdminBooking(body)
+      setIsDirty(false)
       onSaved?.()
     } catch (err) {
       setError(err.message)
@@ -343,7 +364,8 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
 
   return (
     <>
-      <form style={styles.container} onSubmit={handleSubmit}>
+      <form ref={formRef} style={styles.form} onSubmit={handleSubmit} noValidate>
+        <div style={styles.container}>
         <Section title="Customer">
           <div style={styles.row}>
             <Field label="First name" error={errs.customerName}>
@@ -406,7 +428,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
           </div>
         </Section>
 
-        <Section title="Date & Time">
+        <Section title="Date & time">
           <Field label="Event date">
             <Input
               type="date"
@@ -431,7 +453,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
                       onClick={() => update({ slot })}
                     >
                       {slot}
-                      {taken ? ' · Booked' : ''}
+                      {taken ? ' booked' : ''}
                     </Chip>
                   )
                 })}
@@ -443,7 +465,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
           )}
         </Section>
 
-        <Section title="Party Size">
+        <Section title="Party size">
           <div style={styles.row}>
             <Field label="Kids">
               <Input
@@ -483,16 +505,8 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
                     update({ tierId: active ? null : t.id })
                     if (!isEdit) setPizzaQtyMap({})
                   }}
-                  style={
-                    active && t.colorHex
-                      ? { background: t.colorHex, borderColor: t.colorHex, color: '#fff' }
-                      : { display: 'inline-flex', alignItems: 'center', gap: 7 }
-                  }
+                  hex={tierAccent(t.colorHex)}
                 >
-                  {/* Each package in its own colour, the same as its badge in the lists. */}
-                  {!active && (
-                    <span style={{ width: 8, height: 8, borderRadius: 4, background: t.colorHex || color.violet }} />
-                  )}
                   {t.name}
                 </Chip>
               )
@@ -518,13 +532,12 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
               flavours even if the current package would not include pizzas. */}
           {!selectedTier && !isEdit && (
             <p style={styles.pizzaHint}>
-              <Icon name="pizza" size={15} strokeWidth={2.2} style={{ color: color.warning, flexShrink: 0 }} />
               Choose a package to pick the kids’ pizzas.
             </p>
           )}
           {allPizzaTypes.length > 0 && (tierIncludesPizza || isEdit) && (
-            <button type="button" style={styles.pizzaButton} onClick={() => setShowPizza(true)}>
-              <IconTile name="pizza" tint="var(--orange)" size={36} />
+            <button type="button" className="cell-button bleed" style={styles.pizzaButton} onClick={() => setShowPizza(true)}>
+              <Icon name="pizza" size={22} strokeWidth={1.9} style={{ color: color.muted }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={styles.pizzaTitle}>Included pizzas</p>
                 <p style={styles.pizzaSub}>
@@ -534,7 +547,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
                 </p>
               </div>
               <Badge tone={pizzaComplete ? 'success' : 'warning'}>
-                {pizzaComplete ? 'Done' : `${pizzaChosen}/${pizzaAllowance}`}
+                {pizzaComplete ? 'Done' : `${pizzaChosen} of ${pizzaAllowance}`}
               </Badge>
               <Icon name="chevronRight" size={16} strokeWidth={2.4} style={{ color: color.faint }} />
             </button>
@@ -549,9 +562,9 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
             product in the catalogue carries audience 'adults'. */}
 
         <Section
-          title="For the Kids"
+          title="For the kids"
           action={
-            kidsSubtotal > 0 ? <Badge tone="primary">{formatCurrency(kidsSubtotal)}</Badge> : null
+            kidsSubtotal > 0 ? <span style={font.headline}>{formatCurrency(kidsSubtotal)}</span> : null
           }
         >
           {paidKidsGroups.map(({ category, items }) => (
@@ -576,9 +589,9 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
         </Section>
 
         <Section
-          title="For the Adults"
+          title="For the adults"
           action={
-            adultsSubtotal > 0 ? <Badge tone="primary">{formatCurrency(adultsSubtotal)}</Badge> : null
+            adultsSubtotal > 0 ? <span style={font.headline}>{formatCurrency(adultsSubtotal)}</span> : null
           }
         >
           {adultsGroups.map(({ category, items }) => (
@@ -597,9 +610,9 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
           <Segmented options={STATUSES} value={form.status} onChange={(status) => update({ status })} />
           <p style={styles.hint}>
             {form.status === 'confirmed'
-              ? 'Locked in — the slot is held and the customer has been told.'
+              ? 'Locked in. The slot is held and the customer has been told.'
               : form.status === 'in_plan'
-                ? 'Penciled in — the date is not final yet.'
+                ? 'Penciled in. The date is not final yet.'
                 : 'Came in from the website and still needs a decision.'}
           </p>
         </Section>
@@ -612,31 +625,27 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
           />
         </Section>
 
-        <div style={styles.estimate}>
-          <div>
-            <p style={styles.estimateLabel}>Estimated Total</p>
-            <p style={styles.estimateNote}>The server re-prices on save.</p>
-          </div>
-          <span style={styles.estimateValue}>{formatCurrency(estimate)}</span>
         </div>
 
-        {error && <p style={styles.error}>{error}</p>}
-
-        <div style={styles.actions}>
-          <Button type="submit" variant="primary" full disabled={isSaving}>
-            {isSaving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Booking'}
-          </Button>
-          {onCancel && (
-            <Button type="button" variant="ghost" full onClick={onCancel} disabled={isSaving}>
-              Discard Changes
+        {/* Always in reach, so the price is seen changing and saving never means
+            scrolling to the end of the form. */}
+        <div style={styles.footer}>
+          <InlineError style={{ marginBottom: 10 }}>{error}</InlineError>
+          <div style={styles.footerRow}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p style={font.footnote}>Estimated total</p>
+              <p style={font.title2}>{formatCurrency(estimate)}</p>
+            </div>
+            <Button type="submit" disabled={isSaving}>
+              {isSaving ? 'Saving…' : isEdit ? 'Save changes' : 'Create booking'}
             </Button>
-          )}
+          </div>
         </div>
       </form>
 
       {showPizza && (
         <Sheet
-          title="Included Pizzas"
+          title="Included pizzas"
           subtitle={
             pizzaAllowance > 0
               ? `${pizzaAllowance} pizzas (${pizzaAllowance * KIDS_PER_PIZZA} slices) come free with this package. Pick the combination for the party.`
@@ -686,7 +695,7 @@ export default function BookingForm({ booking, initialDate, onSaved, onCancel })
 /** One catalogue category and its orderable rows. */
 function ItemGroup({ category, items, qty, onChange }) {
   return (
-    <div style={styles.group}>
+    <div className="cell-list">
       <p style={styles.groupTitle}>{category}</p>
       {items.map((item) => (
         <ItemRow
@@ -703,10 +712,8 @@ function ItemGroup({ category, items, qty, onChange }) {
 function ItemRow({ item, qty, onChange }) {
   const selected = qty > 0
   return (
-    <div style={{ ...styles.itemRow, ...(selected ? styles.itemRowActive : {}) }}>
+    <div style={styles.itemRow}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        {/* Highlighted = in this booking's order. The check says so, so the
-            blue row never reads as an error or a recommendation. */}
         <p style={{ ...styles.itemName, ...(selected ? { fontWeight: 600 } : {}) }}>
           {selected && (
             <Icon
@@ -722,7 +729,7 @@ function ItemRow({ item, qty, onChange }) {
           {formatCurrency(item.price)}
           {item.description ? ` · ${item.description}` : ''}
           {/* The line total only appears once it means something. */}
-          {selected ? ` → ${formatCurrency(item.price * qty)}` : ''}
+          {selected ? `, ${formatCurrency(item.price * qty)} in total` : ''}
         </p>
       </div>
       <Stepper value={qty} onChange={onChange} />
@@ -731,95 +738,54 @@ function ItemRow({ item, qty, onChange }) {
 }
 
 const styles = {
-  container: { padding: '8px 16px 48px', display: 'flex', flexDirection: 'column', gap: 22 },
+  form: { flex: 1, display: 'flex', flexDirection: 'column' },
+  container: { flex: 1, padding: '4px 16px 24px', display: 'flex', flexDirection: 'column', gap: 20 },
   row: { display: 'flex', gap: 12 },
-  hint: { ...font.footnote, lineHeight: 1.4 },
-  warn: { fontSize: 11, color: color.warning, marginTop: 8, fontWeight: 500 },
-  error: {
-    color: color.danger,
-    background: color.dangerSoft,
-    borderRadius: radius.md,
-    padding: '12px 14px',
-    fontSize: 13,
-    fontWeight: 500,
-  },
+  hint: { ...font.footnote },
+  warn: { ...font.footnote, color: color.warning, marginTop: 8, fontWeight: 600 },
 
   tierPrice: { ...font.subhead },
 
-  pizzaHint: { ...font.subhead, display: 'flex', alignItems: 'center', gap: 6, marginTop: 12 },
+  pizzaHint: { ...font.subhead },
   pizzaButton: {
     display: 'flex',
     alignItems: 'center',
-    gap: 12,
-    width: '100%',
-    marginTop: 12,
+    gap: 14,
+    width: 'calc(100% + 32px)',
+    minHeight: 60,
+    padding: '8px 16px',
     textAlign: 'left',
-    background: color.surfaceMuted,
+    background: 'transparent',
     border: 'none',
-    borderRadius: radius.md,
-    padding: '12px 12px 12px 12px',
     color: color.text,
   },
   pizzaTitle: { ...font.headline },
-  pizzaSub: { ...font.footnote, marginTop: 2 },
-  pizzaStatus: {
-    padding: '10px 12px',
-    borderRadius: radius.md,
-    fontSize: 13,
-    fontWeight: 600,
-    textAlign: 'center',
-    marginBottom: 6,
-  },
+  pizzaSub: { ...font.footnote },
+  pizzaStatus: { padding: '10px 12px', borderRadius: radius.md, fontSize: size.callout, fontWeight: 600 },
   pizzaRow: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    minHeight: 56,
-    padding: '8px 2px',
-    borderBottom: `0.5px solid ${color.border}`,
-  },
-  pizzaName: { fontSize: 14, color: color.text },
-
-  itemRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 12,
     minHeight: 60,
     padding: '8px 0',
-    borderBottom: `0.5px solid ${color.border}`,
-    transition: 'background-color 0.2s ease',
+    borderBottom: `1px solid ${color.border}`,
   },
-  group: { marginTop: 4 },
-  groupTitle: {
-    ...font.overline,
-    fontSize: 11,
-    fontWeight: 600,
-    marginBottom: 2,
-  },
-  itemRowActive: {
-    background: color.primarySoft,
-    borderRadius: radius.md,
-    paddingLeft: 12,
-    paddingRight: 8,
-    borderBottomColor: 'transparent',
-  },
-  itemName: { fontSize: 14, color: color.text },
-  itemPrice: { fontSize: 11, color: color.muted, marginTop: 2 },
+  pizzaName: { ...font.body },
 
-  estimate: {
-    background: color.surface,
-    borderRadius: radius.lg,
-    padding: '16px 18px',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-    boxShadow: shadow.sm,
-  },
-  estimateLabel: { ...font.headline },
-  estimateNote: { ...font.footnote, marginTop: 2 },
-  estimateValue: { color: color.text, fontWeight: 700, fontSize: 19, letterSpacing: '-0.01em' },
+  itemRow: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '8px 0' },
+  groupTitle: { ...font.overline, padding: '8px 0' },
+  itemName: { ...font.body },
+  itemPrice: { ...font.footnote },
 
-  actions: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 },
+  footer: {
+    position: 'sticky',
+    bottom: 0,
+    zIndex: 10,
+    background: color.bg,
+    borderTop: `1px solid ${color.border}`,
+    // Some keyboards zero the inset while the gesture bar is still there.
+    padding: '10px 16px max(calc(var(--inset-bottom) + 10px), 24px)',
+  },
+  footerRow: { display: 'flex', alignItems: 'center', gap: 16 },
 }

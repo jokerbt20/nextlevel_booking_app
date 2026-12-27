@@ -3,28 +3,31 @@ import { getStaffCalendar, getStaffHours, getTimeOff, reviewTimeOff } from '../a
 import { formatLongDate, formatTime } from '../utils/format'
 import { TIME_OFF_TONE, parseDay } from '../lib/staffMk'
 import Header from '../components/Header'
-import Icon from '../components/Icon'
 import CrewSheet from '../components/CrewSheet'
-import { DateTile, packageMist } from '../components/BookingRow'
+import { partyBar } from '../components/BookingRow'
+import { toast } from '../lib/toast'
 import { useTierColors } from '../lib/tiers'
 import {
+  Avatar,
   Badge,
   Button,
-  Card,
+  Callout,
   EmptyState,
   ErrorState,
+  Field,
   Input,
-  PackageBadge,
+  MonthBar,
   Segmented,
   Sheet,
   SkeletonList,
+  Summary,
 } from '../components/ui'
-import { color, font, radius, shadow } from '../theme'
+import { color, font, radius, size } from '../theme'
 
 const VIEWS = [
   { key: 'crew', label: 'Crew' },
   { key: 'hours', label: 'Hours' },
-  { key: 'time-off', label: 'Days Off' },
+  { key: 'time-off', label: 'Days off' },
 ]
 
 const KIND_LABEL = { vacation: 'Vacation', sick: 'Sick', unpaid: 'Unpaid', other: 'Other' }
@@ -38,7 +41,7 @@ const thisMonth = () => {
 /** "3 Oct – 7 Oct", or one day. Dates are calendar days, so no timezone shift. */
 const range = (from, to) => {
   const fmt = (v) => parseDay(v).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  return from.slice(0, 10) === to.slice(0, 10) ? fmt(from) : `${fmt(from)} – ${fmt(to)}`
+  return from.slice(0, 10) === to.slice(0, 10) ? fmt(from) : `${fmt(from)} to ${fmt(to)}`
 }
 const dayCount = (n) => `${n} ${n === 1 ? 'day' : 'days'}`
 
@@ -79,17 +82,14 @@ export default function StaffScreen() {
         <Segmented options={views} value={view} onChange={setView} />
 
         {view !== 'time-off' && (
-          <div style={styles.monthBar}>
-            <button type="button" style={styles.monthStep} onClick={() => step(-1)} aria-label="Previous month">
-              <Icon name="chevronLeft" size={20} strokeWidth={2.4} />
-            </button>
-            <button type="button" style={styles.monthLabel} onClick={() => setMonth(thisMonth())}>
-              {label}
-            </button>
-            <button type="button" style={styles.monthStep} onClick={() => step(1)} aria-label="Next month">
-              <Icon name="chevronRight" size={20} strokeWidth={2.4} />
-            </button>
-          </div>
+          <MonthBar
+            label={label}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+            onLabel={() => setMonth(thisMonth())}
+            prevLabel="Previous month"
+            nextLabel="Next month"
+          />
         )}
 
         {view === 'crew' && <CrewView year={year} month={month} />}
@@ -107,6 +107,7 @@ function CrewView({ year, month }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [onlyShort, setOnlyShort] = useState(false)
+  const [showPast, setShowPast] = useState(false)
   const [editing, setEditing] = useState(null) // a calendar event while its crew sheet is open
 
   async function load() {
@@ -120,11 +121,12 @@ function CrewView({ year, month }) {
 
   useEffect(() => {
     setData(null)
+    setShowPast(false)
     load()
   }, [year, month]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <ErrorState message={error} onRetry={load} />
-  if (!data) return <SkeletonList count={4} />
+  if (!data) return <SkeletonList count={5} />
 
   const now = Date.now()
   const events = [...data.events].sort((a, b) => a.eventDate.localeCompare(b.eventDate))
@@ -132,15 +134,22 @@ function CrewView({ year, month }) {
   const upcomingShort = events.filter((e) => isShort(e) && new Date(e.eventDate).getTime() >= now)
   const unstaffed = events.filter((e) => e.assignments.length === 0 && new Date(e.eventDate).getTime() >= now)
   const shown = onlyShort ? events.filter(isShort) : events
+  // Today's party is what this screen is opened for, so what is over is folded away
+  // unless the whole month is.
+  const startOfToday = new Date().setHours(0, 0, 0, 0)
+  const past = shown.filter((e) => new Date(e.eventDate).getTime() < startOfToday)
+  const coming = shown.filter((e) => new Date(e.eventDate).getTime() >= startOfToday)
   const staff = data.staff.filter((s) => s.isActive !== false)
 
   return (
     <>
-      <div style={styles.summary}>
-        <SummaryTile value={events.length} label="parties" />
-        <SummaryTile value={upcomingShort.length} label="short of girls" tone={upcomingShort.length ? 'warning' : null} />
-        <SummaryTile value={unstaffed.length} label="nobody on yet" tone={unstaffed.length ? 'danger' : null} />
-      </div>
+      <Summary
+        items={[
+          { value: events.length, label: 'parties' },
+          { value: upcomingShort.length, label: 'short of girls', tone: upcomingShort.length ? 'warning' : null },
+          { value: unstaffed.length, label: 'with nobody yet', tone: unstaffed.length ? 'danger' : null },
+        ]}
+      />
 
       {events.length > 0 && (
         <Segmented
@@ -153,76 +162,35 @@ function CrewView({ year, month }) {
         />
       )}
 
-      {shown.length === 0 ? (
-        <Card style={{ padding: 0 }}>
-          <EmptyState
-            icon="balloon"
-            title={onlyShort ? 'Every party has enough girls' : 'No parties this month'}
-          />
-        </Card>
-      ) : (
-        <div className="cell-list" style={styles.list}>
-          {shown.map((e) => {
-            const short = isShort(e)
-            const past = new Date(e.eventDate).getTime() < now
-            return (
-              <button
-                key={e.bookingId}
-                type="button"
-                className="cell-button"
-                style={{
-                  ...styles.eventRow,
-                  backgroundImage: e.tierName ? packageMist(tierColor(e.tierName)) : undefined,
-                  ...(past ? { opacity: 0.55 } : {}),
-                }}
-                onClick={() => setEditing(e)}
-              >
-                <DateTile iso={e.eventDate} />
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={styles.eventTitle}>
-                    {e.kidName || e.customerName || 'Birthday'}
-                    {e.kidAge ? <span style={{ fontWeight: 400, color: color.muted }}> · {e.kidAge}</span> : null}
-                  </span>
-                  <span style={styles.eventSub}>
-                    {formatTime(e.eventDate) ?? '—'} · {e.kidsCount} kids
-                    {e.status !== 'confirmed' && (
-                      <span style={{ color: color.danger, fontWeight: 600 }}> · not confirmed</span>
-                    )}
-                  </span>
-                  {e.tierName && (
-                    <PackageBadge name={e.tierName} accent={tierColor(e.tierName)} style={{ marginTop: 4, padding: '1px 7px', fontSize: 11 }} />
-                  )}
-                  <span style={styles.crewLine}>
-                    {e.assignments.length === 0 ? (
-                      <span style={{ ...font.footnote, color: past ? color.muted : color.danger }}>Nobody on it</span>
-                    ) : (
-                      e.assignments.map((a) => (
-                        <span key={a.id} style={styles.miniChip}>
-                          <span style={{ ...styles.dot, background: a.staffColorHex || color.violet }} />
-                          {a.staffName.split(' ')[0]}
-                          {a.isOnTimeOff && <Icon name="exclamation" size={11} strokeWidth={2.6} style={{ color: color.danger }} />}
-                        </span>
-                      ))
-                    )}
-                  </span>
-                </span>
-                {e.suggestedCrew > 0 ? (
-                  <Badge tone={short ? 'warning' : 'violet'}>
-                    {e.assignments.length}/{e.suggestedCrew}
-                  </Badge>
-                ) : (
-                  <Badge tone="slate">{e.assignments.length}</Badge>
-                )}
-              </button>
-            )
-          })}
+      {shown.length === 0 && (
+        <EmptyState icon="balloon" title={onlyShort ? 'Every party has enough girls' : 'No parties this month'} />
+      )}
+
+      {coming.length > 0 && (
+        <div className="cell-list bleed">
+          {coming.map((e) => (
+            <EventRow key={e.bookingId} e={e} short={isShort(e)} past={new Date(e.eventDate).getTime() < now} accent={tierColor(e.tierName ?? '')} onClick={() => setEditing(e)} />
+          ))}
+        </div>
+      )}
+
+      {past.length > 0 && coming.length > 0 && (
+        <Button variant="neutral" full onClick={() => setShowPast((v) => !v)}>
+          {showPast ? 'Hide earlier parties' : `Earlier this month (${past.length})`}
+        </Button>
+      )}
+      {past.length > 0 && (showPast || coming.length === 0) && (
+        <div className="cell-list bleed">
+          {past.map((e) => (
+            <EventRow key={e.bookingId} e={e} short={isShort(e)} past accent={tierColor(e.tierName ?? '')} onClick={() => setEditing(e)} />
+          ))}
         </div>
       )}
 
       {editing && (
         <CrewSheet
           bookingId={editing.bookingId}
-          title={`${editing.kidName || editing.customerName || 'Birthday'} · ${formatLongDate(editing.eventDate)}`}
+          title={`${editing.kidName || editing.customerName || 'Birthday'}, ${formatLongDate(editing.eventDate)}`}
           assignments={editing.assignments}
           staff={staff}
           needed={editing.suggestedCrew}
@@ -237,13 +205,35 @@ function CrewView({ year, month }) {
   )
 }
 
-function SummaryTile({ value, label, tone }) {
-  const ink = tone === 'warning' ? color.warning : tone === 'danger' ? color.danger : color.text
+/** One party: when, whose, who is on it, and how many of the girls it needs. */
+function EventRow({ e, short, past, accent, onClick }) {
+  const date = new Date(e.eventDate)
+  const dayOff = e.assignments.filter((a) => a.isOnTimeOff).map((a) => a.staffName.split(' ')[0])
   return (
-    <div style={styles.tile}>
-      <p style={{ fontSize: 22, fontWeight: 700, color: ink }}>{value}</p>
-      <p style={font.footnote}>{label}</p>
-    </div>
+    <button type="button" className="cell-button" style={styles.eventRow} onClick={onClick}>
+      <span style={styles.when}>
+        <span style={styles.day}>{date.getDate()}</span>
+        <span style={font.footnote}>{date.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+      </span>
+      <span style={{ ...styles.bar, background: partyBar(e.tierName ? accent : null, e.status === 'confirmed') }} aria-hidden="true" />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ ...font.headline, display: 'block' }}>
+          {e.kidName || e.customerName || 'Birthday'}
+          {e.kidAge ? `, ${e.kidAge}` : ''}
+        </span>
+        <span style={{ ...font.footnote, display: 'block' }}>
+          {[formatTime(e.eventDate), e.tierName, `${e.kidsCount} kids`].filter(Boolean).join(' · ')}
+          {e.status !== 'confirmed' && <b style={{ color: color.danger, display: 'block' }}>Not confirmed</b>}
+        </span>
+        <span style={{ ...styles.crew, ...(e.assignments.length === 0 && !past ? { color: color.danger } : {}) }}>
+          {e.assignments.length ? e.assignments.map((a) => a.staffName.split(' ')[0]).join(', ') : 'Nobody on it'}
+        </span>
+        {dayOff.length > 0 && <span style={{ ...styles.crew, color: color.danger }}>Day off: {dayOff.join(', ')}</span>}
+      </span>
+      <Badge tone={short && !past ? 'warning' : 'slate'}>
+        {e.suggestedCrew > 0 ? `${e.assignments.length} of ${e.suggestedCrew}` : `${e.assignments.length} on it`}
+      </Badge>
+    </button>
   )
 }
 
@@ -272,44 +262,42 @@ function HoursView({ year, month }) {
 
   return (
     <>
-      <div style={styles.summary}>
-        <SummaryTile value={data.birthdayCount} label={`parties · ${hours(data.shiftHours)} each`} />
-        <SummaryTile value={hours(data.neededHours)} label="hours needed" />
-        <SummaryTile value={data.shortCount} label="short of girls" tone={data.shortCount ? 'warning' : null} />
-      </div>
+      <Summary
+        items={[
+          { value: data.birthdayCount, label: `parties, ${hours(data.shiftHours)} each` },
+          { value: hours(data.neededHours), label: 'needed' },
+          ...(data.weekendBirthdayCount != null ? [{ value: data.weekendBirthdayCount, label: 'on weekends' }] : []),
+          { value: data.shortCount, label: 'short of girls', tone: data.shortCount ? 'warning' : null },
+        ]}
+      />
 
       {data.people.length === 0 ? (
-        <Card style={{ padding: 0 }}>
           <EmptyState icon="people" title="Nobody on the team yet" />
-        </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="cell-list">
           {data.people.map((p) => {
             const target = p.targetHours > 0 ? p.targetHours : null
             const pct = target ? Math.min(100, (p.assignedHours / target) * 100) : 0
             const over = p.freeHours != null && p.freeHours < 0
             return (
-              <div key={p.userId} style={styles.personCard}>
+              <div key={p.userId} style={styles.person}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ ...styles.avatar, background: p.colorHex || color.violet }}>
-                    {(p.fullName ?? '?').slice(0, 1).toUpperCase()}
-                  </span>
+                  <Avatar name={p.fullName} hex={p.colorHex} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={font.headline}>{p.fullName}</p>
                     <p style={font.footnote}>
                       {p.weeklyHours > 0 ? `${hours(p.weeklyHours)} a week` : 'No set hours'}
-                      {p.timeOffDays > 0 ? ` · ${p.timeOffDays} days off` : ''}
+                      {p.timeOffDays > 0 ? `, ${dayCount(p.timeOffDays)} off` : ''}
                     </p>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <p style={{ fontSize: 17, fontWeight: 700, color: color.text }}>{hours(p.assignedHours)}</p>
+                    <p style={font.title3}>{hours(p.assignedHours)}</p>
                     <p style={font.footnote}>{target ? `of ${hours(target)}` : `${p.assignedCount} parties`}</p>
                   </div>
                 </div>
                 {target && (
                   <div style={styles.track}>
                     <div
-                      className="anim-grow"
                       style={{ ...styles.fill, width: `${pct}%`, background: over ? color.warning : color.primary }}
                     />
                   </div>
@@ -318,9 +306,16 @@ function HoursView({ year, month }) {
                   <span>
                     <b>{p.assignedCount}</b> parties{p.selfAssignedCount ? ` (${p.selfAssignedCount} self)` : ''}
                   </span>
-                  <span>
-                    <b>{p.weekendCount}</b> weekend
-                  </span>
+                  {p.sundayCount > 0 && (
+                    <span>
+                      <b>{p.sundayCount}</b> on Sunday
+                    </span>
+                  )}
+                  {p.holidayCount > 0 && (
+                    <span>
+                      <b>{p.holidayCount}</b> on a holiday
+                    </span>
+                  )}
                   {p.freeHours != null && (
                     <span style={{ color: over ? color.warning : color.muted }}>
                       <b>{hours(Math.abs(p.freeHours))}</b> {over ? 'over' : 'free'}
@@ -370,7 +365,7 @@ function TimeOffView({ onCountChange }) {
       await load()
       if (filter !== 'pending') getTimeOff('pending').then((r) => onCountChange(r.length)).catch(() => {})
     } catch (err) {
-      alert(err.message)
+      toast(err.message)
     } finally {
       setBusy(false)
     }
@@ -393,50 +388,45 @@ function TimeOffView({ onCountChange }) {
       ) : !list ? (
         <SkeletonList count={3} />
       ) : list.length === 0 ? (
-        <Card style={{ padding: 0 }}>
           <EmptyState
             icon="calendar"
             title={filter === 'pending' ? 'Nothing waiting' : 'No days off here'}
             detail={filter === 'pending' ? 'When somebody asks for days off, it shows up here.' : undefined}
           />
-        </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="cell-list">
           {list.map((r) => (
-            <div key={r.id} style={styles.personCard}>
+            <div key={r.id} style={styles.person}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ ...styles.avatar, background: r.staffColorHex || color.violet }}>
-                  {(r.staffName ?? '?').slice(0, 1).toUpperCase()}
-                </span>
+                <Avatar name={r.staffName} hex={r.staffColorHex} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={font.headline}>{r.staffName}</p>
                   <p style={font.footnote}>
-                    {range(r.startDate, r.endDate)} · {dayCount(r.dayCount)}
+                    {range(r.startDate, r.endDate)}, {dayCount(r.dayCount)}
                   </p>
                 </div>
-                <Badge tone={TIME_OFF_TONE[r.status] ?? 'slate'} dot>
+                <Badge tone={TIME_OFF_TONE[r.status] ?? 'slate'}>
                   {STATUS_LABEL[r.status] ?? r.status}
                 </Badge>
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <Badge tone="violet">{KIND_LABEL[r.kind] ?? r.kind}</Badge>
-                {!r.selfRequested && <Badge tone="slate">Entered by you</Badge>}
-              </div>
-              {r.reason && <p style={{ fontSize: 13, color: color.text }}>“{r.reason}”</p>}
+              <p style={font.body}>
+                {KIND_LABEL[r.kind] ?? r.kind}
+                {r.reason ? `: “${r.reason}”` : ''}
+                {!r.selfRequested && <span style={{ color: color.muted }}> (entered by you)</span>}
+              </p>
               {r.reviewNote && <p style={font.footnote}>Your answer: {r.reviewNote}</p>}
 
-              {/* Parties they are already on inside these days — has to be sorted
+              {/* Parties they are already on inside these days: has to be sorted
                   out before approving, and the calendar cannot show it. */}
               {r.clashes?.length > 0 && (
-                <div style={styles.clash}>
-                  <Icon name="exclamation" size={15} strokeWidth={2.4} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>
+                <Callout tone="warning">
+                  <p style={{ ...font.subhead, color: color.text }}>
                     On {r.clashes.length} {r.clashes.length === 1 ? 'party' : 'parties'} in these days:{' '}
                     {r.clashes
                       .map((c) => `${formatLongDate(c.eventDate)}${c.kidName ? ` (${c.kidName})` : ''}`)
                       .join(', ')}
-                  </span>
-                </div>
+                  </p>
+                </Callout>
               )}
 
               {r.status === 'pending' && (
@@ -446,14 +436,14 @@ function TimeOffView({ onCountChange }) {
                     full
                     onClick={() => setReviewing({ request: r, status: 'approved', note: '' })}
                   >
-                    <Icon name="check" size={15} strokeWidth={2.6} /> Approve
+                    Approve
                   </Button>
                   <Button
                     variant="danger"
                     full
                     onClick={() => setReviewing({ request: r, status: 'rejected', note: '' })}
                   >
-                    <Icon name="xmark" size={14} strokeWidth={2.6} /> Refuse
+                    Refuse
                   </Button>
                 </div>
               )}
@@ -465,7 +455,7 @@ function TimeOffView({ onCountChange }) {
       {reviewing && (
         <Sheet
           title={reviewing.status === 'approved' ? 'Approve days off' : 'Refuse days off'}
-          subtitle={`${reviewing.request.staffName} · ${range(reviewing.request.startDate, reviewing.request.endDate)} · ${dayCount(reviewing.request.dayCount)}`}
+          subtitle={`${reviewing.request.staffName}, ${range(reviewing.request.startDate, reviewing.request.endDate)}, ${dayCount(reviewing.request.dayCount)}`}
           onClose={() => setReviewing(null)}
           footer={
             <Button
@@ -479,12 +469,13 @@ function TimeOffView({ onCountChange }) {
             </Button>
           }
         >
-          <p style={{ ...font.subhead, marginBottom: 8 }}>A note for them (optional) — they see it on their screen.</p>
-          <Input
-            value={reviewing.note}
-            placeholder={reviewing.status === 'approved' ? 'Enjoy!' : 'We are short that weekend'}
-            onChange={(e) => setReviewing((r) => ({ ...r, note: e.target.value }))}
-          />
+          <Field label="Note for them (optional)" hint="They see it on their screen.">
+            <Input
+              value={reviewing.note}
+              placeholder={reviewing.status === 'approved' ? 'Enjoy!' : 'We are short that weekend'}
+              onChange={(e) => setReviewing((r) => ({ ...r, note: e.target.value }))}
+            />
+          </Field>
         </Sheet>
       )}
     </>
@@ -492,95 +483,27 @@ function TimeOffView({ onCountChange }) {
 }
 
 const styles = {
-  container: { padding: '0 16px 48px', display: 'flex', flexDirection: 'column', gap: 14 },
+  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 },
 
-  monthBar: { display: 'flex', alignItems: 'center', gap: 8 },
-  monthStep: {
-    width: 44,
-    height: 44,
-    flexShrink: 0,
-    borderRadius: radius.md,
-    border: 'none',
-    background: color.surface,
-    boxShadow: shadow.sm,
-    color: color.text,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthLabel: {
-    flex: 1,
-    height: 44,
-    borderRadius: radius.md,
-    border: 'none',
-    background: color.surface,
-    boxShadow: shadow.sm,
-    fontSize: 15,
-    fontWeight: 600,
-    color: color.text,
-  },
-
-  summary: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
-  tile: { background: color.surface, borderRadius: radius.lg, padding: '10px 12px', boxShadow: shadow.sm },
-
-  list: { background: color.surface, borderRadius: radius.lg, boxShadow: shadow.sm, overflow: 'hidden' },
   eventRow: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: 12,
     width: '100%',
-    padding: '10px 14px',
-    backgroundColor: 'transparent',
+    minHeight: 72,
+    padding: '10px 16px',
+    background: 'transparent',
     border: 'none',
     textAlign: 'left',
     color: color.text,
   },
-  eventTitle: { display: 'block', ...font.headline, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  eventSub: { display: 'block', ...font.footnote, marginTop: 1 },
-  crewLine: { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 },
-  miniChip: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    padding: '1px 7px',
-    borderRadius: 999,
-    background: color.surfaceMuted,
-    fontSize: 11,
-    fontWeight: 500,
-  },
-  dot: { width: 6, height: 6, borderRadius: 3 },
+  when: { width: 30, flexShrink: 0, display: 'flex', flexDirection: 'column' },
+  day: { fontSize: size.title, lineHeight: '22px', fontWeight: 700 },
+  bar: { width: 4, borderRadius: radius.pill, flexShrink: 0 },
+  crew: { ...font.subhead, display: 'block', color: color.text, marginTop: 2 },
 
-  personCard: {
-    background: color.surface,
-    borderRadius: radius.lg,
-    boxShadow: shadow.sm,
-    padding: 14,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-  },
-  avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    color: '#fff',
-    fontWeight: 700,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  track: { height: 6, borderRadius: 3, background: 'var(--track)', overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
-  personStats: { display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: color.muted },
-  clash: {
-    display: 'flex',
-    gap: 8,
-    padding: '8px 12px',
-    borderRadius: radius.md,
-    background: color.warningSoft,
-    color: color.warning,
-    fontSize: 13,
-    lineHeight: 1.35,
-  },
+  person: { display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 0' },
+  track: { height: 6, borderRadius: radius.pill, background: 'var(--track)', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: radius.pill },
+  personStats: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', ...font.footnote },
 }

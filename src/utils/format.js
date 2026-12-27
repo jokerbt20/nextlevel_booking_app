@@ -2,7 +2,8 @@ export function formatCurrency(value) {
   if (value === null || value === undefined) return '—'
   // Always the full amount with comma thousands (101,987 MKD) — never abbreviated,
   // and fixed to en-US so a phone set to Macedonian doesn't switch to dots.
-  return `${Math.round(value).toLocaleString('en-US')} MKD`
+  // `|| 0` turns a negative zero into a plain one.
+  return `${(Math.round(value) || 0).toLocaleString('en-US')} MKD`
 }
 
 export function formatPercent(value) {
@@ -61,20 +62,8 @@ export function toTimeKey(iso) {
 
 export const STATUS_LABEL = {
   pending: 'Pending',
-  in_plan: 'In Plan',
+  in_plan: 'In plan',
   confirmed: 'Confirmed',
-}
-
-export const STATUS_COLOR = {
-  pending: 'var(--orange)',
-  in_plan: 'var(--purple)',
-  confirmed: 'var(--green)',
-}
-
-export const STATUS_SOFT = {
-  pending: 'var(--orange-soft)',
-  in_plan: 'var(--purple-soft)',
-  confirmed: 'var(--green-soft)',
 }
 
 /** "Today", "Tomorrow", "Saturday", or "Sat, 4 Oct" — how people talk about a party date. */

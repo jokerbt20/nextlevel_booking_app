@@ -91,6 +91,7 @@ export const TIME_OFF_TONE = { pending: 'warning', approved: 'success', rejected
  * member can run into are said again here; anything else falls back.
  */
 const ERRORS_MK = {
+  OFFLINE: 'Нема интернет. Провери ја врската и обиди се повторно.',
   ON_TIME_OFF: 'Тој ден имаш одобрен слободен ден, па не можеш да се пријавиш.',
   BOOKING_PAST: 'Тој роденден веќе помина и не може да се менува.',
   ALREADY_ASSIGNED: 'Веќе си на тој роденден.',

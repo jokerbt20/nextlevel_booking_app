@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { getStaff, setAssignments } from '../api/staff'
 import { color, font, radius } from '../theme'
 import Icon from './Icon'
-import { Badge, Button, Sheet, SkeletonList } from './ui'
+import { Avatar, Badge, Button, InlineError, Sheet, SkeletonList } from './ui'
 
 /**
  * Who works a birthday: tick names, press save — the same one-call replace the
@@ -59,23 +59,23 @@ export default function CrewSheet({ bookingId, title, assignments, staff: given,
       title={title ?? 'Crew'}
       subtitle={
         needed > 0
-          ? `${picked.size} of ${needed} girls picked${short ? ` · ${needed - picked.size} more needed` : ' · enough people'}`
-          : `${picked.size} picked · girls needed is not set on this booking`
+          ? `${picked.size} of ${needed} girls picked${short ? `, ${needed - picked.size} more needed` : ', enough people'}`
+          : `${picked.size} picked. Girls needed is not set on this booking.`
       }
       onClose={onClose}
       footer={
         <Button full style={{ marginTop: 14 }} disabled={isSaving || !staff} onClick={save}>
-          {isSaving ? 'Saving…' : 'Save Crew'}
+          {isSaving ? 'Saving…' : 'Save crew'}
         </Button>
       }
     >
-      {error && <p style={styles.error}>{error}</p>}
+      <InlineError style={{ marginBottom: 12 }}>{error}</InlineError>
       {!staff ? (
-        <SkeletonList count={3} />
+        !error && <SkeletonList count={3} />
       ) : staff.length === 0 ? (
         <p style={font.subhead}>Nobody is on the team yet. Add people under Staff › Team on the web.</p>
       ) : (
-        <div className="cell-list">
+        <div className="cell-list bleed">
           {staff.map((s) => {
             const on = picked.has(s.id)
             const current = assignments.find((a) => a.userId === s.id)
@@ -88,15 +88,13 @@ export default function CrewSheet({ bookingId, title, assignments, staff: given,
                 aria-pressed={on}
                 onClick={() => toggle(s.id)}
               >
-                <span style={{ ...styles.swatch, background: s.colorHex || color.violet }}>
-                  {(s.fullName ?? '?').slice(0, 1).toUpperCase()}
-                </span>
+                <Avatar name={s.fullName} hex={s.colorHex} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={styles.name}>{s.fullName}</span>
                   {s.jobTitle && <span style={styles.sub}>{s.jobTitle}</span>}
                 </span>
                 {current?.isOnTimeOff && <Badge tone="danger">Day off</Badge>}
-                {current?.selfAssigned && <Badge tone="violet">Took it</Badge>}
+                {current?.selfAssigned && <Badge tone="slate">Took it</Badge>}
                 <span style={{ ...styles.check, ...(on ? styles.checkOn : {}) }}>
                   {on && <Icon name="check" size={14} strokeWidth={3} />}
                 </span>
@@ -110,50 +108,30 @@ export default function CrewSheet({ bookingId, title, assignments, staff: given,
 }
 
 const styles = {
-  error: {
-    color: color.danger,
-    background: color.dangerSoft,
-    borderRadius: radius.md,
-    padding: '10px 12px',
-    fontSize: 13,
-    marginBottom: 10,
-  },
   person: {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
     width: '100%',
-    minHeight: 56,
-    padding: '8px 2px',
+    minHeight: 60,
+    padding: '8px 16px',
     background: 'transparent',
     border: 'none',
     textAlign: 'left',
     color: color.text,
   },
-  swatch: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: 700,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  name: { display: 'block', fontSize: 14, fontWeight: 500 },
-  sub: { display: 'block', ...font.footnote },
+  name: { ...font.body, display: 'block', fontWeight: 500 },
+  sub: { ...font.footnote, display: 'block' },
   check: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 26,
+    height: 26,
+    borderRadius: radius.pill,
     flexShrink: 0,
     boxShadow: `inset 0 0 0 1.5px ${color.faint}`,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: '#fff',
+    color: color.onPrimary,
   },
   checkOn: { background: color.primary, boxShadow: 'none' },
 }

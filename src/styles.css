@@ -1,109 +1,84 @@
 /*
- * Global layer: the colour system, the few things inline styles cannot express
- * (pressed, focus, animation, scroll edges), and the grouped-list rhythm.
+ * Global layer: the colour system, and the few things inline styles cannot
+ * express (pressed, focus, animation, list rhythm). See MOBILE-DESIGN.md.
  */
 
 :root {
   color-scheme: light dark;
 
-  --bg: #f2f2f7;
+  /* One cool grey ramp. */
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --fill: rgba(118, 118, 128, 0.12);
-  --fill-strong: rgba(118, 118, 128, 0.2);
-  --separator: rgba(60, 60, 67, 0.18);
-  --label: #1d1d1f;
-  --label-2: #6e6e73; /* 5.1:1 on white */
-  --label-3: #aeaeb2; /* decoration only */
-  --accent: #0071e3; /* 4.7:1 on white */
-  --accent-ink: #0058b0;
-  --accent-soft: rgba(0, 113, 227, 0.1);
-  --green: #1e7b34;
-  --green-soft: rgba(52, 199, 89, 0.15);
-  --orange: #b25000;
-  --orange-soft: rgba(255, 149, 0, 0.15);
-  --red: #d70015;
-  --red-soft: rgba(255, 59, 48, 0.12);
-  --purple: #8944ab;
-  --purple-soft: rgba(175, 82, 222, 0.14);
-  --pink: #d30f45;
-  --pink-soft: rgba(255, 45, 85, 0.12);
-  --teal: #0e7c86;
-  --teal-soft: rgba(48, 176, 199, 0.15);
-  --indigo: #5856d6;
-  --indigo-soft: rgba(88, 86, 214, 0.12);
+  --fill: #f1f2f4;
+  --fill-strong: #e2e4e8;
+  --separator: #e3e5e9;
+  --label: #16181d;
+  --label-2: #5c626e; /* 6.1:1 on the page, 5.5:1 on a fill */
+  --label-3: #8a909c; /* decoration only */
+  --placeholder: #6b717d; /* 4.9:1 */
+
+  /* One accent. */
+  --accent: #0b63ce;
+  --accent-ink: #0b56b3;
+  --accent-soft: #e6effb;
+  --on-tint: #ffffff;
+
+  /* Three statuses. */
+  --green: #1b7a3d;
+  --green-soft: #e7f4ea;
+  --orange: #a04600;
+  --orange-soft: #fdf0e3;
+  --red: #c21020;
+  --red-soft: #fdebec;
+
   --segment-thumb: #ffffff;
-  /* Chart series — the validated categorical palette, in its fixed order. */
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
-  --series-6: #008300;
-  --series-7: #4a3aa7;
-  --track: rgba(118, 118, 128, 0.12);
-  --material: rgba(249, 249, 251, 0.78);
-  --material-solid: #f9f9fb;
-  --scrim: rgba(0, 0, 0, 0.32);
-  --grabber: rgba(60, 60, 67, 0.3);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.04), 0 6px 16px rgba(0, 0, 0, 0.04);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --chart-cost: #8a909c;
+  --chart-profit: #1b7a3d;
+  --track: #e8eaed;
+  --scrim: rgba(16, 18, 22, 0.42);
+  --grabber: #c9cdd4;
+  --shadow-lg: 0 -4px 32px rgba(16, 18, 22, 0.14);
+  /* How much of a package colour goes into the panel behind a party. */
+  --package-wash: 14%;
+
+  --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #000000;
-    --surface: #1c1c1e;
-    --surface-raised: #2c2c2e;
-    --fill: rgba(118, 118, 128, 0.24);
-    --fill-strong: rgba(118, 118, 128, 0.36);
-    --separator: rgba(84, 84, 88, 0.6);
-    --label: #f5f5f7;
-    --label-2: #aeaeb2;
-    --label-3: #636366;
-    --accent: #0a84ff;
-    --accent-ink: #409cff;
-    --accent-soft: rgba(10, 132, 255, 0.2);
-    --green: #30d158;
-    --green-soft: rgba(48, 209, 88, 0.18);
-    --orange: #ff9f0a;
-    --orange-soft: rgba(255, 159, 10, 0.18);
-    --red: #ff453a;
-    --red-soft: rgba(255, 69, 58, 0.2);
-    --purple: #bf5af2;
-    --purple-soft: rgba(191, 90, 242, 0.2);
-    --pink: #ff375f;
-    --pink-soft: rgba(255, 55, 95, 0.2);
-    --teal: #40c8e0;
-    --teal-soft: rgba(64, 200, 224, 0.18);
-    --indigo: #7d7aff;
-    --indigo-soft: rgba(94, 92, 230, 0.24);
-    --segment-thumb: #636366;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-4: #c98500;
-    --series-5: #d55181;
-    --series-6: #008300;
-    --series-7: #9085e9;
-    --track: rgba(118, 118, 128, 0.24);
-    --material: rgba(28, 28, 30, 0.74);
-    --material-solid: #1c1c1e;
-    --scrim: rgba(0, 0, 0, 0.55);
-    --grabber: rgba(235, 235, 245, 0.3);
-    --shadow-sm: none;
-    --shadow-md: none;
-    --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+    --bg: #101216;
+    --surface: #191c21;
+    --fill: #23272e;
+    --fill-strong: #323741;
+    --separator: #2a2e36;
+    --label: #f1f3f6;
+    --label-2: #a4abb7;
+    --label-3: #6d7480;
+    --placeholder: #969dab;
+    --accent: #7db4ff;
+    --accent-ink: #a3caff;
+    --accent-soft: #1b2b42;
+    --on-tint: #101216;
+    --green: #6fd38f;
+    --green-soft: #16291d;
+    --orange: #ffb574;
+    --orange-soft: #33230f;
+    --red: #ff9a94;
+    --red-soft: #361a1b;
+    --segment-thumb: #3d434e;
+    --chart-cost: #6d7480;
+    --chart-profit: #6fd38f;
+    --track: #23272e;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --grabber: #4a505c;
+    --shadow-lg: 0 -4px 32px rgba(0, 0, 0, 0.5);
+    --package-wash: 22%;
   }
 }
 
 @media (prefers-contrast: more) {
-  :root {
-    --label-2: #3a3a3c;
-    --separator: rgba(60, 60, 67, 0.4);
-    --accent: #0040dd;
-  }
+  :root { --label-2: var(--label); --separator: var(--label-3); }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -112,9 +87,9 @@ html, body, #root { width: 100%; height: 100%; }
 body {
   background: var(--bg);
   color: var(--label);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
-  line-height: 1.3;
+  font-family: system-ui, Roboto, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -129,18 +104,20 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ── Pressed & focus ──────────────────────────────────────────────────────── */
 
-button { transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease; }
-button:not(:disabled):active { opacity: 0.55; transition-duration: 0s; }
-.pressable:not(:disabled):active { opacity: 1; transform: scale(0.98); }
-.cell-button:not(:disabled):active { opacity: 1; background: var(--fill) !important; }
+button, .pressable { transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.16s ease, opacity 0.16s ease; }
+button:not(:disabled):active { opacity: 0.6; transition-duration: 0s; }
+.pressable:not(:disabled):active { opacity: 1; transform: scale(0.97); }
+.cell-button:not(:disabled):active { opacity: 1; background-color: var(--fill) !important; }
 
 :focus { outline: none; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
-input::placeholder, textarea::placeholder { color: var(--label-3); }
-.field:focus { box-shadow: 0 0 0 3px var(--accent-soft), inset 0 0 0 1px var(--accent); }
-input[type='date'], input[type='time'] { min-height: 46px; -webkit-appearance: none; appearance: none; }
-input::-webkit-calendar-picker-indicator { opacity: 0.55; }
+input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
+/* The ring is drawn inside the field, so no parent can clip it. */
+.field:focus, .field:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; }
+input::-webkit-date-and-time-value { text-align: left; }
+input[type='search']::-webkit-search-cancel-button { display: none; }
 @media (prefers-color-scheme: dark) {
   input::-webkit-calendar-picker-indicator { filter: invert(1); }
 }
@@ -148,61 +125,40 @@ input::-webkit-calendar-picker-indicator { opacity: 0.55; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* ── Grouped lists ────────────────────────────────────────────────────────
- * A section card holds rows and free content. Rows sit edge to edge with a
- * hairline between them; anything else gets breathing room.
+/* ── Lists ────────────────────────────────────────────────────────────────
+ * The app is a ledger: flat rows on the page, split by hairlines. Rows bleed to
+ * the screen edge so a press lights up the whole line.
  */
 
-.section-card > * + * { margin-top: 12px; }
-.section-card > .ios-row + .ios-row { margin-top: 0; border-top: 0.5px solid var(--separator); }
-.section-card > .ios-row:first-child { margin-top: -14px; }
-.section-card > .ios-row:last-child { margin-bottom: -14px; }
-.cell-list > * + * { border-top: 0.5px solid var(--separator); }
+.section + .section { border-top: 1px solid var(--separator); padding-top: 20px; }
+.section-body > * + * { margin-top: 12px; }
+/* !important: rows are often buttons, whose inline style clears all borders. */
+.section-body > .ios-row + .ios-row { margin-top: 0; border-top: 1px solid var(--separator) !important; }
+.cell-list > * + * { border-top: 1px solid var(--separator) !important; }
+.bleed { margin-left: -16px; margin-right: -16px; }
 
-/* ── Bars (the functional layer floats on a material) ─────────────────────── */
-
-.material {
-  background: var(--material);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .material { background: var(--material-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
+/* Long lists: days off screen are not laid out until they are near. */
+.lazy { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 
 /* ── Motion ───────────────────────────────────────────────────────────────── */
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes shimmer { 0% { opacity: 1; } 50% { opacity: 0.45; } 100% { opacity: 1; } }
+@keyframes push-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-.anim-scrim { animation: fade-in 0.25s ease both; }
-.anim-sheet { animation: sheet-up 0.42s cubic-bezier(0.32, 0.72, 0, 1) both; }
-/* 'backwards', not 'both': a transform left on a screen after its entrance would
-   trap every position:fixed sheet inside it at the bottom of the page. */
-.anim-screen { animation: rise-in 0.28s cubic-bezier(0.25, 0.8, 0.25, 1) backwards; }
-.anim-modal { animation: sheet-up 0.45s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.anim-scrim { animation: fade-in 0.2s ease both; }
+.anim-sheet { animation: sheet-up 0.36s cubic-bezier(0.32, 0.72, 0, 1) both; }
+/* 'backwards', not 'both': a transform left behind would trap fixed children. */
+.anim-screen { animation: push-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.anim-modal { animation: sheet-up 0.36s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
 .skeleton { animation: shimmer 1.4s ease-in-out infinite; }
-
-/* Reports: bars grow from their baseline, cards rise in a stagger. */
-@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
-.anim-grow { transform-origin: left center; animation: grow-x 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-.anim-rise { animation: rise-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-.anim-pop { animation: pop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-.ring-arc { transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
+.live-dot { animation: live-pulse 2.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-scrim, .anim-sheet, .anim-screen, .anim-modal { animation: fade-in 0.15s ease backwards; }
-  .skeleton { animation: none; }
-  .anim-grow, .anim-rise, .anim-pop { animation: none; }
-  .ring-arc { transition: none; }
+  .anim-scrim, .anim-sheet, .anim-screen, .anim-modal { animation: fade-in 0.12s ease backwards; }
+  .skeleton, .live-dot { animation: none; }
   button, .pressable { transition: none; }
   .pressable:not(:disabled):active { transform: none; opacity: 0.6; }
 }
-
-/* Bookings: the party that is on right now breathes, slowly. */
-@keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--indigo-soft); } 50% { box-shadow: 0 0 0 5px var(--indigo-soft); } }
-.live-dot { animation: live-pulse 2.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }

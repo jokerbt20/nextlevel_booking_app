@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getBusinessItems, getMonthlyExpenses } from '../api/reports'
 import { formatCurrency, formatQuantity } from '../utils/format'
-import { color, font, radius } from '../theme'
+import { color, font, size } from '../theme'
 import BillsPanel from './BillsPanel'
-import { Segmented, Sheet, SkeletonList } from './ui'
+import { InlineError, Segmented, Sheet, SkeletonList } from './ui'
 
 const pad2 = (n) => String(n).padStart(2, '0')
 
@@ -50,7 +50,7 @@ export default function MonthDetailSheet({ month: m, onClose }) {
   const unpaid = billList.filter((b) => !b.isPaid)
 
   return (
-    <Sheet title={m.label} subtitle={`${m.events} ${m.events === 1 ? 'party' : 'parties'}${m.isFuture ? ' · planned' : ''}`} onClose={onClose}>
+    <Sheet title={m.label} subtitle={`${m.events} ${m.events === 1 ? 'party' : 'parties'}${m.isFuture ? ', planned' : ''}`} onClose={onClose}>
       <Segmented
         options={[
           { key: 'summary', label: 'Summary' },
@@ -62,7 +62,7 @@ export default function MonthDetailSheet({ month: m, onClose }) {
         style={{ marginBottom: 14 }}
       />
 
-      {error && <p style={styles.error}>{error}</p>}
+      <InlineError style={{ marginBottom: 12 }}>{error}</InlineError>
 
       {tab === 'summary' && (
         <div>
@@ -76,7 +76,7 @@ export default function MonthDetailSheet({ month: m, onClose }) {
           <Line label="Net profit" value={m.netProfit} strong ink={m.netProfit < 0 ? color.danger : color.success} />
           {m.purchaseSpend > 0 && (
             <p style={{ ...font.footnote, marginTop: 10 }}>
-              {formatCurrency(m.purchaseSpend)} was spent on stock deliveries this month — that is cash out, not
+              {formatCurrency(m.purchaseSpend)} was spent on stock deliveries this month. That is cash out, not
               the cost of these parties.
             </p>
           )}
@@ -93,7 +93,7 @@ export default function MonthDetailSheet({ month: m, onClose }) {
 
       {tab === 'food' &&
         (!items ? (
-          <SkeletonList count={3} />
+          !error && <SkeletonList count={3} />
         ) : food.length === 0 ? (
           <p style={font.subhead}>No food recorded for this month&apos;s parties.</p>
         ) : (
@@ -123,9 +123,9 @@ export default function MonthDetailSheet({ month: m, onClose }) {
 function Line({ label, value, strong, ink, hideZero }) {
   if (hideZero && !value) return null
   return (
-    <div style={{ ...styles.row, ...(strong ? { borderTop: `0.5px solid ${color.border}` } : {}) }}>
-      <span style={{ flex: 1, fontSize: 14, color: color.text, fontWeight: strong ? 600 : 400 }}>{label}</span>
-      <span style={{ ...styles.amount, fontWeight: strong ? 700 : 500, color: ink ?? color.text }}>
+    <div style={{ ...styles.row, ...(strong ? { borderTop: `1px solid ${color.border}` } : {}) }}>
+      <span style={{ flex: 1, ...font.body, fontWeight: strong ? 600 : 400 }}>{label}</span>
+      <span style={{ ...styles.amount, fontWeight: strong ? 700 : 400, color: ink ?? color.text }}>
         {formatCurrency(value)}
       </span>
     </div>
@@ -133,15 +133,7 @@ function Line({ label, value, strong, ink, hideZero }) {
 }
 
 const styles = {
-  error: {
-    color: color.danger,
-    background: color.dangerSoft,
-    borderRadius: radius.md,
-    padding: '10px 12px',
-    fontSize: 13,
-    marginBottom: 10,
-  },
-  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, padding: '8px 0' },
-  name: { display: 'block', fontSize: 14, color: color.text },
-  amount: { fontSize: 14, fontWeight: 600, color: color.text, flexShrink: 0 },
+  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 48, padding: '8px 0', fontSize: size.body },
+  name: { ...font.body, display: 'block' },
+  amount: { fontSize: size.body, fontWeight: 600, flexShrink: 0 },
 }

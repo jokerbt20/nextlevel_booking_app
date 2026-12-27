@@ -10,8 +10,10 @@ import Header from '../components/Header'
 import Icon from '../components/Icon'
 import { useBackHandler } from '../lib/backStack'
 import ItemPicker from '../components/ItemPicker'
-import { Badge, Button, ErrorState, Section, SkeletonList } from '../components/ui'
-import { color, font, radius } from '../theme'
+import Screen from '../components/Screen'
+import { toast } from '../lib/toast'
+import { Button, Callout, ErrorState, Section, SkeletonList } from '../components/ui'
+import { color, font, size } from '../theme'
 
 /**
  * "Drinks & snacks" — what was actually consumed at this birthday, as opposed
@@ -47,7 +49,8 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
       setProducts(available)
       setConsumption(recorded)
     } catch (err) {
-      setError(err.message)
+      if (consumption) toast(err.message)
+      else setError(err.message)
     } finally {
       setIsLoading(false)
     }
@@ -69,7 +72,7 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
     categoryName: p.categoryName,
     // "0 left" on a pizza is noise, not information — only stocked goods say.
     stockNote: p.isStockTracked
-      ? `${formatQuantity(p.quantityOnHand, p.baseUnit)} left${p.isLowStock ? ' · low' : ''}`
+      ? `${formatQuantity(p.quantityOnHand, p.baseUnit)} ${p.quantityOnHand < 0 ? 'on the books' : 'left'}${p.isLowStock ? ', low' : ''}`
       : null,
   }))
 
@@ -91,9 +94,9 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
       await load()
       onChanged?.()
       // Overselling succeeds and warns rather than failing — surface it.
-      if (result?.warnings?.length) alert(result.warnings.join('\n'))
+      if (result?.warnings?.length) toast(result.warnings.join('\n'))
     } catch (err) {
-      alert(err.message)
+      toast(err.message)
     } finally {
       setBusy(false)
     }
@@ -107,7 +110,7 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
       await load()
       onChanged?.()
     } catch (err) {
-      alert(err.message)
+      toast(err.message)
     } finally {
       setBusy(false)
     }
@@ -115,23 +118,14 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
 
   const customer = [booking.customerName, booking.customerLastName].filter(Boolean).join(' ')
 
-  if (isLoading) {
+  if (isLoading || error) {
     return (
-      <div>
-        <Header title="Drinks & Snacks" onBack={onBack} backLabel="Booking" />
+      <Screen level={2} label="Drinks & snacks">
+        <Header title="Drinks & snacks" onBack={onBack} backLabel="Booking" />
         <div style={styles.container}>
-          <SkeletonList count={3} />
+          {isLoading ? <SkeletonList count={4} /> : <ErrorState message={error} onRetry={load} />}
         </div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div>
-        <Header title="Drinks & Snacks" onBack={onBack} backLabel="Booking" />
-        <ErrorState message={error} onRetry={load} />
-      </div>
+      </Screen>
     )
   }
 
@@ -143,21 +137,21 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
   const chargedTotal = chargedLines.reduce((sum, l) => sum + (l.total ?? 0), 0)
 
   return (
-    <div>
-      <Header title="Drinks & Snacks" onBack={onBack} backLabel="Booking" />
+    <Screen level={2} label="Drinks & snacks">
+      <Header title="Drinks & snacks" onBack={onBack} backLabel="Booking" />
       <div style={styles.container}>
         <p style={styles.intro}>
           What was actually eaten and drunk at {customer || 'this party'}. Recording it takes the
-          stock and keeps the profit figures honest.
+          stock and keeps the profit figures right.
         </p>
 
         <Section
-          title="Kids · included in the package"
-          action={includedLines.length > 0 ? <Badge tone="slate">{includedLines.length}</Badge> : null}
+          title="Kids, included in the package"
+          action={includedLines.length > 0 ? <span style={font.subhead}>{includedLines.length}</span> : null}
         >
           <p style={styles.hint}>Not charged to the customer, but still counted as a cost.</p>
           <Button variant="tinted" full disabled={busy} onClick={() => setPicker('included')}>
-            <Icon name="plus" size={18} strokeWidth={2.4} /> Add Items for the Kids
+            <Icon name="plus" size={18} strokeWidth={2.4} /> Add for the kids
           </Button>
           <RecordedLines
             lines={includedLines}
@@ -169,12 +163,12 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
         </Section>
 
         <Section
-          title="Adults · charged on the day"
-          action={chargedLines.length > 0 ? <Badge tone="success">{formatCurrency(chargedTotal)}</Badge> : null}
+          title="Adults, charged on the day"
+          action={chargedLines.length > 0 ? <span style={font.headline}>{formatCurrency(chargedTotal)}</span> : null}
         >
           <p style={styles.hint}>Stock drops and the line is sold at its price.</p>
           <Button variant="tinted" full disabled={busy} onClick={() => setPicker('extra')}>
-            <Icon name="plus" size={18} strokeWidth={2.4} /> Add Items for the Adults
+            <Icon name="plus" size={18} strokeWidth={2.4} /> Add for the adults
           </Button>
           <RecordedLines
             lines={chargedLines}
@@ -186,21 +180,18 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
         </Section>
 
         {consumption?.warnings?.length > 0 && (
-          <Section title="Warnings">
+          <Callout tone="warning">
             {consumption.warnings.map((w, i) => (
-              <p key={i} style={styles.warning}>
-                <Icon name="exclamation" size={16} strokeWidth={2} style={{ display: 'inline', verticalAlign: '-3px', marginRight: 6 }} />
-                {w}
-              </p>
+              <p key={i} style={font.subhead}>{w}</p>
             ))}
-          </Section>
+          </Callout>
         )}
       </div>
 
       {picker && (
         <ItemPicker
           title={picker === 'included' ? 'Add for the kids' : 'Add for the adults'}
-          subtitle="Grouped by category — tap a row to add one, then adjust the quantity."
+          subtitle="Tap a row to add one, then adjust the quantity."
           items={pickable}
           quantities={{}}
           showPrice={picker === 'extra'}
@@ -212,7 +203,7 @@ export default function ConsumptionScreen({ booking, onBack, onChanged }) {
           }}
         />
       )}
-    </div>
+    </Screen>
   )
 }
 
@@ -220,12 +211,11 @@ function RecordedLines({ lines, emptyText, showMoney, busy, onRemove }) {
   if (lines.length === 0) return <p style={styles.empty}>{emptyText}</p>
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+    <div className="cell-list">
       {lines.map((line) => (
         <div key={line.movementId} style={styles.line}>
-          {/* How many is the thing being checked at a glance, so it leads the
-              row as a solid badge rather than trailing in grey sub-text. */}
-          <span style={styles.qtyBadge}>{formatQuantity(line.quantity)}</span>
+          {/* How many is the thing being checked at a glance, so it leads the row. */}
+          <span style={styles.qty}>{formatQuantity(line.quantity)}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <p style={styles.lineName}>{line.productName}</p>
             <p style={styles.lineMeta}>
@@ -237,6 +227,7 @@ function RecordedLines({ lines, emptyText, showMoney, busy, onRemove }) {
             <span style={styles.lineTotal}>{formatCurrency(line.total)}</span>
           )}
           <button
+            type="button"
             style={styles.remove}
             disabled={busy}
             aria-label={`Remove ${line.productName}`}
@@ -251,48 +242,18 @@ function RecordedLines({ lines, emptyText, showMoney, busy, onRemove }) {
 }
 
 const styles = {
-  container: { padding: '8px 16px 48px', display: 'flex', flexDirection: 'column', gap: 22 },
-  intro: { ...font.subhead, lineHeight: 1.45, padding: '0 4px' },
-  hint: { ...font.footnote, lineHeight: 1.4 },
-  empty: { ...font.subhead, textAlign: 'center', padding: '4px 0' },
-  warning: { fontSize: 13, color: color.warning, lineHeight: 1.4, fontWeight: 500 },
-
-  line: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    padding: '6px 4px 6px 12px',
-    borderRadius: radius.md,
-    background: color.surfaceMuted,
-  },
-  qtyBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 24,
-    height: 24,
-    padding: '0 6px',
-    borderRadius: radius.pill,
-    background: color.primarySoft,
-    color: color.primary,
-    fontSize: 11,
-    fontWeight: 700,
-    flexShrink: 0,
-  },
-  lineName: {
-    fontSize: 14,
-    color: color.text,
-    fontWeight: 500,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  lineMeta: { fontSize: 11, color: color.muted, marginTop: 2 },
-  lineTotal: { fontSize: 13, fontWeight: 600, color: color.text, flexShrink: 0 },
+  container: { padding: '4px 16px calc(var(--inset-bottom) + 32px)', display: 'flex', flexDirection: 'column', gap: 20 },
+  intro: { ...font.subhead },
+  hint: { ...font.subhead, marginTop: -4 },
+  empty: { ...font.subhead },
+  line: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 60, marginRight: -12 },
+  qty: { minWidth: 32, fontSize: size.title, fontWeight: 700, flexShrink: 0 },
+  lineName: { ...font.body },
+  lineMeta: { ...font.footnote },
+  lineTotal: { fontSize: size.callout, fontWeight: 600, flexShrink: 0 },
   remove: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

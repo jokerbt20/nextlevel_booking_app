@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getSupplierOrder } from '../api/bookings'
 import { copyText, orderText, viberForwardUrl } from '../lib/supplierOrder'
-import { color, radius } from '../theme'
+import { color, font, radius, size } from '../theme'
 import Icon from './Icon'
-import { Button, EmptyState, ErrorState, Sheet, SkeletonList } from './ui'
+import { Button, Callout, EmptyState, ErrorState, Sheet, SkeletonList } from './ui'
 
 /**
  * "Order food" — one ready-to-send message per supplier, the phone twin of the
@@ -29,7 +29,7 @@ export default function SupplierOrderSheet({ bookingId, onClose }) {
 
   return (
     <Sheet
-      title="Order Food"
+      title="Order food"
       subtitle={
         data?.customerName
           ? `One message per supplier for ${data.customerName}’s party.`
@@ -43,7 +43,7 @@ export default function SupplierOrderSheet({ bookingId, onClose }) {
       {!loading && !error && groups.length === 0 && (
         <EmptyState
           icon="truck"
-          title="Nothing to Order"
+          title="Nothing to order"
           detail="This booking has no food with a supplier set. Assign one on the web under Products → “Ordered from”."
         />
       )}
@@ -55,13 +55,10 @@ export default function SupplierOrderSheet({ bookingId, onClose }) {
 
         {/* Items with no supplier would otherwise silently never get ordered. */}
         {unassigned.length > 0 && (
-          <div style={styles.warn} role="note">
-            <Icon name="exclamation" size={16} strokeWidth={2.2} style={{ flexShrink: 0, marginTop: 1 }} />
-            <div>
-              <p style={{ fontWeight: 600 }}>No supplier set for:</p>
-              <p style={{ marginTop: 2 }}>{unassigned.join(', ')}</p>
-            </div>
-          </div>
+          <Callout tone="warning" role="note">
+            <p style={font.headline}>No supplier set for:</p>
+            <p style={{ ...font.subhead, color: color.text }}>{unassigned.join(', ')}</p>
+          </Callout>
         )}
       </div>
     </Sheet>
@@ -82,16 +79,13 @@ function SupplierCard({ group, text }) {
   return (
     <section style={styles.card}>
       <div style={styles.head}>
-        <span style={styles.truck}>
-          <Icon name="truck" size={18} strokeWidth={2} />
-        </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={styles.name}>{group.supplierName}</p>
           <p style={styles.meta}>
             {count} {count === 1 ? 'item' : 'items'}
             {group.phone && (
               <>
-                {' · '}
+                {', '}
                 <a href={`tel:${group.phone}`}>{group.phone}</a>
               </>
             )}
@@ -119,46 +113,24 @@ function SupplierCard({ group, text }) {
         </a>
       </div>
       {copied === false && (
-        <p style={styles.fail}>Couldn’t copy — press and hold the text above to copy it.</p>
+        <p style={styles.fail}>Couldn’t copy. Press and hold the text above to copy it.</p>
       )}
     </section>
   )
 }
 
-const VIBER = '#7360f2'
-
 const styles = {
-  card: {
-    background: color.surfaceMuted,
-    borderRadius: radius.lg,
-    padding: 14,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-  },
+  card: { display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0 12px' },
   head: { display: 'flex', alignItems: 'center', gap: 10 },
-  truck: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    background: color.primarySoft,
-    color: color.primary,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  name: { fontSize: 15, fontWeight: 700, color: color.text },
-  meta: { fontSize: 12, color: color.muted, marginTop: 1 },
+  name: { ...font.title3 },
+  meta: { ...font.subhead },
   preview: {
+    ...font.body,
     margin: 0,
-    padding: '10px 12px',
-    borderRadius: 12,
-    background: color.surface,
+    padding: '12px 14px',
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
     fontFamily: 'inherit',
-    fontSize: 14,
-    lineHeight: 1.45,
-    color: color.text,
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
     userSelect: 'all',
@@ -170,24 +142,13 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    minHeight: 36,
-    borderRadius: radius.pill,
-    background: `color-mix(in srgb, ${VIBER} 14%, transparent)`,
-    color: VIBER,
-    fontSize: 14,
+    gap: 8,
+    minHeight: 44,
+    borderRadius: radius.md,
+    background: color.surfaceMuted,
+    color: color.text,
+    fontSize: size.callout,
     fontWeight: 600,
-    textDecoration: 'none',
   },
-  fail: { fontSize: 12, color: color.danger },
-  warn: {
-    display: 'flex',
-    gap: 10,
-    padding: '10px 12px',
-    borderRadius: 12,
-    background: color.warningSoft,
-    color: color.warning,
-    fontSize: 13,
-    lineHeight: 1.4,
-  },
+  fail: { ...font.footnote, color: color.danger },
 }

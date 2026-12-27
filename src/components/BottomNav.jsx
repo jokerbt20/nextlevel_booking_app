@@ -1,16 +1,15 @@
-import { color, radius, shadow } from '../theme'
+import { color, font, radius } from '../theme'
 import Icon from './Icon'
 
 /**
- * The tab bar floats as a capsule on a material over the content, the way the
- * current iOS tab bar does. Tabs only navigate; nothing here performs an action.
- * The selected tab gets the filled glyph and the accent tint. A tab can carry an
- * orange count — something there needs doing (Reports: products running low).
+ * The tab bar. It sits under the content rather than floating over it, so no row
+ * is ever half hidden. Tabs only navigate; nothing here performs an action. The
+ * count is something that needs doing (Reports: products running low).
  */
 export default function BottomNav({ tab, setTab, items }) {
   return (
     <nav style={styles.wrap} aria-label="Sections">
-      <div className="material" style={styles.bar} role="tablist">
+      <div style={styles.bar} role="tablist">
         {items.map((item) => {
           const active = tab === item.key
           return (
@@ -21,13 +20,13 @@ export default function BottomNav({ tab, setTab, items }) {
               aria-selected={active}
               onClick={() => setTab(item.key)}
               aria-label={item.badge ? `${item.label}, ${item.badgeLabel ?? item.badge}` : undefined}
-              style={{ ...styles.button, ...(active ? styles.buttonActive : {}) }}
+              style={{ ...styles.button, color: active ? color.primaryDark : color.muted }}
             >
-              <span style={{ position: 'relative', display: 'inline-flex' }}>
+              <span style={{ ...styles.glyph, background: active ? color.primarySoft : 'transparent' }}>
                 <Icon name={active ? item.iconActive : item.icon} size={24} strokeWidth={2} />
-                {item.badge > 0 && <span style={styles.badge}>{item.badge > 9 ? '9+' : item.badge}</span>}
+                {item.badge > 0 && <span style={styles.badge}>{item.badge > 99 ? '99+' : item.badge}</span>}
               </span>
-              <span style={styles.label}>{item.label}</span>
+              <span style={{ ...styles.label, fontWeight: active ? 700 : 500 }}>{item.label}</span>
             </button>
           )
         })}
@@ -36,61 +35,49 @@ export default function BottomNav({ tab, setTab, items }) {
   )
 }
 
-/** Height the floating bar occupies, for the scroll container's bottom inset. */
-export const TAB_BAR_SPACE = 'calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 88px)'
-
 const styles = {
   wrap: {
-    position: 'fixed',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 30,
-    display: 'flex',
-    justifyContent: 'center',
-    padding: '0 20px calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 14px)',
-    pointerEvents: 'none',
+    flexShrink: 0,
+    background: color.bg,
+    borderTop: `1px solid ${color.border}`,
+    paddingBottom: 'var(--inset-bottom)',
   },
-  bar: {
-    pointerEvents: 'auto',
-    display: 'flex',
-    gap: 2,
-    padding: 5,
-    width: '100%',
-    maxWidth: 380,
-    borderRadius: radius.pill,
-    boxShadow: shadow.lg,
-    border: `0.5px solid ${color.border}`,
-  },
+  bar: { display: 'flex', maxWidth: 560, margin: '0 auto' },
   button: {
     flex: 1,
+    minWidth: 0,
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    minHeight: 48,
-    borderRadius: radius.pill,
+    minHeight: 60,
     background: 'transparent',
     border: 'none',
-    color: color.text,
   },
-  buttonActive: { color: color.primary, background: color.surfaceMuted },
-  label: { fontSize: 11, fontWeight: 600, lineHeight: '13px' },
+  glyph: {
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 56,
+    height: 30,
+    borderRadius: radius.pill,
+  },
+  label: { ...font.caption, color: 'inherit' },
   badge: {
+    ...font.caption,
     position: 'absolute',
-    top: -5,
-    right: -10,
+    top: -4,
+    left: '58%',
     minWidth: 18,
-    height: 18,
     padding: '0 5px',
-    borderRadius: 9,
+    borderRadius: radius.pill,
     background: color.warning,
-    color: '#fff',
-    fontSize: 11,
+    color: color.onPrimary,
     fontWeight: 700,
     lineHeight: '18px',
     textAlign: 'center',
-    boxShadow: '0 0 0 2px var(--surface)',
+    boxShadow: '0 0 0 2px var(--bg)',
   },
 }

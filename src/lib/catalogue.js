@@ -119,9 +119,9 @@ export const fromAdminProduct = (p) => ({
  * over more than one menu category ("Мешана даска", "Похована даска", …).
  */
 export const FOOD_GROUPS = [
-  { key: 'pizza', label: 'Pizzas', icon: 'pizza', tint: 'var(--orange)' },
-  { key: 'daska', label: 'Даски', icon: 'box', tint: 'var(--pink)' },
-  { key: 'other', label: 'Other', icon: 'cup', tint: 'var(--purple)' },
+  { key: 'pizza', label: 'Pizzas', icon: 'pizza' },
+  { key: 'daska', label: 'Даски', icon: 'box' },
+  { key: 'other', label: 'Other', icon: 'cup' },
 ]
 
 export function foodGroupOf(line) {

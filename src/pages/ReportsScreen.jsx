@@ -7,32 +7,15 @@ import StockSheet from '../components/StockSheet'
 import { stockChanged } from '../lib/lowStock'
 import Icon from '../components/Icon'
 import MonthlyBars from '../components/MonthlyBars'
-import { Badge, EmptyState, ErrorState, SearchField, Sheet, SkeletonList } from '../components/ui'
-import {
-  Bar,
-  CountNumber,
-  GRADIENTS,
-  Hero,
-  KpiTile,
-  Legend,
-  Money,
-  Panel,
-  PeriodChips,
-  Ring,
-  heroSubStyle,
-  heroValueStyle,
-  periodCaption,
-  periodRange,
-} from '../components/reportKit'
-import { color, radius } from '../theme'
+import { Callout, EmptyState, ErrorState, Row, SearchField, Section, Segmented, Sheet, SkeletonList } from '../components/ui'
+import { Bar, Figures, Headline, OptionChips, PeriodChips, periodCaption, periodRange } from '../components/reportKit'
+import { color, font, radius, size } from '../theme'
 
-// Each tab owns a colour, used for its tab tile and its headline card, so the
-// four reports are told apart before a word is read.
 const TABS = [
-  { key: 'money', label: 'Money', icon: 'wallet', tint: '#0f9d58' },
-  { key: 'parties', label: 'Parties', icon: 'balloon', tint: '#e0457b' },
-  { key: 'stock', label: 'Stock', icon: 'box', tint: '#f08c1a' },
-  { key: 'products', label: 'Products', icon: 'tag', tint: '#6a4cdb' },
+  { key: 'money', label: 'Money' },
+  { key: 'parties', label: 'Parties' },
+  { key: 'stock', label: 'Stock' },
+  { key: 'products', label: 'Products' },
 ]
 
 /**
@@ -71,65 +54,32 @@ export default function ReportsScreen() {
         }
       />
       <div style={styles.container}>
+        <Segmented options={TABS} value={tab} onChange={setTab} />
+
         {low?.length > 0 && tab !== 'stock' && (
           <button
             type="button"
             className="pressable"
-            style={styles.lowCard}
+            style={styles.low}
             onClick={() => {
               setStockFilter('needs')
               setTab('stock')
             }}
           >
-            <span style={styles.lowIcon}>
-              <Icon name="exclamation" size={17} strokeWidth={2.4} />
-            </span>
+            <Icon name="exclamation" size={20} strokeWidth={2} style={{ color: color.warning }} />
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={styles.lowTitle}>
                 {low.length} {low.length === 1 ? 'product is' : 'products are'} running low
               </span>
-              <span style={styles.lowList}>{low.slice(0, 4).map((p) => p.name).join(', ')}{low.length > 4 ? '…' : ''}</span>
+              <span style={styles.lowList}>{low.map((p) => p.name).join(', ')}</span>
             </span>
-            <Icon name="chevronRight" size={15} strokeWidth={2.4} style={{ color: color.faint }} />
+            <Icon name="chevronRight" size={16} strokeWidth={2.2} style={{ color: color.warning }} />
           </button>
         )}
 
-        <div style={styles.tabs} role="tablist">
-          {TABS.map((t) => {
-            const active = t.key === tab
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className="pressable"
-                onClick={() => setTab(t.key)}
-                style={{
-                  ...styles.tab,
-                  ...(active ? { background: t.tint, color: '#fff', boxShadow: `0 6px 16px ${t.tint}55` } : {}),
-                }}
-              >
-                <span
-                  style={{
-                    ...styles.tabIcon,
-                    background: active ? 'rgba(255,255,255,0.22)' : `${t.tint}1f`,
-                    color: active ? '#fff' : t.tint,
-                  }}
-                >
-                  <Icon name={t.icon} size={17} strokeWidth={2.2} />
-                </span>
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
-
         {tab !== 'stock' && <PeriodChips value={period} onChange={setPeriod} />}
 
-        {/* Keyed on the tab only: switching tabs plays the entrance once; changing the
-            period just updates the numbers in place. */}
-        <div key={tab} style={styles.stack}>
+        <div style={styles.stack}>
           {tab === 'money' && <MoneyTab period={period} />}
           {tab === 'parties' && <PartiesTab period={period} />}
           {tab === 'stock' && (
@@ -148,8 +98,8 @@ export default function ReportsScreen() {
 
       {isAddingBill && (
         <Sheet
-          title={`Bills · ${monthName}`}
-          subtitle="Tick a bill paid, or add a new expense."
+          title={`Bills for ${monthName}`}
+          subtitle="Add an expense, or tick a bill paid."
           onClose={() => setIsAddingBill(false)}
         >
           <BillsPanel year={now.getFullYear()} month={now.getMonth() + 1} startAdding />
@@ -193,7 +143,7 @@ function MoneyTab({ period }) {
   const loss = data.profit < 0
   const months = data.months ?? []
 
-  // Up to five categorical slots in fixed order; anything beyond folds into Other.
+  // The five largest costs by name; anything beyond folds into Other.
   const slices = [...(data.costBreakdown ?? [])].sort((a, b) => b.amount - a.amount)
   const shown = slices.slice(0, 5)
   const rest = slices.slice(5)
@@ -202,163 +152,102 @@ function MoneyTab({ period }) {
       label: 'Other',
       amount: rest.reduce((s, x) => s + x.amount, 0),
       percent: rest.reduce((s, x) => s + x.percent, 0),
-      other: true,
     })
   }
 
   return (
     <>
-      <Hero
-        gradient={loss ? GRADIENTS.loss : GRADIENTS.money}
-        label={loss ? 'Loss · completed parties' : 'Profit · completed parties'}
+      <Headline
+        label={loss ? 'Loss from completed parties' : 'Profit from completed parties'}
+        value={formatCurrency(data.profit)}
+        tone={loss ? color.danger : undefined}
+        share={data.marginPercent}
         caption={periodCaption(period)}
-        aside={<Ring pct={data.marginPercent} onDark />}
       >
-        <Money value={data.profit} style={heroValueStyle} />
-        <p style={heroSubStyle}>
-          <Icon name="trendUp" size={13} strokeWidth={2.4} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-          {formatCurrency(data.revenue)} in
-          <br />
-          <Icon name="trendDown" size={13} strokeWidth={2.4} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-          {formatCurrency(data.totalCost)} out
-        </p>
-      </Hero>
+        {formatCurrency(data.revenue)} in, {formatCurrency(data.totalCost)} out
+      </Headline>
 
-      <div style={styles.grid2}>
-        <KpiTile icon="balloon" tint={color.pink} soft={color.pinkSoft} label="Parties" delay={60}>
-          <CountNumber value={data.events} />
-        </KpiTile>
-        <KpiTile icon="trendUp" tint={color.success} soft={color.successSoft} label="Avg profit / party" delay={120}>
-          <Money value={data.avgProfitPerEvent} />
-        </KpiTile>
-        <KpiTile icon="people" tint={color.primary} soft={color.primarySoft} label="Avg profit / kid" delay={180}>
-          <Money value={data.avgProfitPerKid} />
-        </KpiTile>
-        <KpiTile icon="sparkles" tint={color.warning} soft={color.warningSoft} label="Avg kids / party" delay={240}>
-          <CountNumber value={data.avgKidsPerEvent} decimals={1} />
-        </KpiTile>
-      </div>
-
-      {/* Fixed costs belong to no party, so they only show up here. */}
-      {data.fixedExpenses > 0 && (
-        <Panel icon="wallet" tint={color.indigo} title="Money kept" delay={280}>
-          <FigureRow label="Profit from parties" value={formatCurrency(data.profit)} />
-          <FigureRow label="Rent, wages & bills" value={`− ${formatCurrency(data.fixedExpenses)}`} />
-          <div style={styles.divider} />
-          <FigureRow
-            label="Net profit"
-            value={<Money value={data.netProfit} />}
-            strong
-            ink={data.netProfit >= 0 ? color.success : color.danger}
-          />
-        </Panel>
-      )}
+      <Figures
+        items={[
+          { label: 'Parties', value: data.events ?? 'None' },
+          { label: 'Profit per party', value: formatCurrency(data.avgProfitPerEvent) },
+          { label: 'Kids per party', value: oneDecimal(data.avgKidsPerEvent) },
+          { label: 'Profit per kid', value: formatCurrency(data.avgProfitPerKid) },
+        ]}
+      />
 
       {/* A report that quietly lies is worse than no report. */}
       {data.dataQuality?.length > 0 && (
-        <Panel icon="exclamation" tint={color.warning} title="Check these figures" delay={300}>
-          {data.dataQuality.map((issue, i) => {
-            const tone = issue.severity === 'critical' ? 'danger' : issue.severity === 'warning' ? 'warning' : 'slate'
-            return (
-              <div key={i} style={{ ...styles.issue, borderLeftColor: tone === 'danger' ? color.danger : color.warning }}>
-                <div style={styles.issueHead}>
-                  <span style={styles.issueTitle}>{issue.title}</span>
-                  <Badge tone={tone}>
-                    <Icon name="exclamation" size={11} strokeWidth={2.6} />
-                    {issue.count}
-                  </Badge>
-                </div>
-                <p style={styles.issueDetail}>{issue.detail}</p>
-                <p style={styles.issueAction}>{issue.action}</p>
-              </div>
-            )
-          })}
-        </Panel>
+        <Section title="Check these figures">
+          {data.dataQuality.map((issue, i) => (
+            <Callout key={i} tone={issue.severity === 'critical' ? 'danger' : issue.severity === 'warning' ? 'warning' : 'slate'}>
+              <p style={font.headline}>
+                {issue.title} ({issue.count})
+              </p>
+              <p style={{ ...font.subhead, color: color.text }}>{issue.detail}</p>
+              <p style={{ ...font.subhead, color: color.text, fontWeight: 600, marginTop: 6 }}>{issue.action}</p>
+            </Callout>
+          ))}
+        </Section>
+      )}
+
+      {/* Fixed costs belong to no party, so they only show up here. */}
+      {data.fixedExpenses > 0 && (
+        <Section title="What is left after the bills">
+          <Row label="Profit from parties" value={formatCurrency(data.profit)} />
+          <Row label="Rent, wages & bills" value={formatCurrency(-data.fixedExpenses)} />
+          <Row
+            label="Net profit"
+            value={formatCurrency(data.netProfit)}
+            bold
+            color={data.netProfit >= 0 ? color.success : color.danger}
+          />
+        </Section>
       )}
 
       {months.length > 0 && (
-        <Panel icon="chart" tint={color.primary} title="Month by month" delay={340}>
+        <Section title="Month by month" footer="Tap a month for its bills, food cost and net profit.">
           <MonthlyBars months={months} />
-          <p style={styles.hint}>Tap a month for its bills, food cost and net profit.</p>
-        </Panel>
+        </Section>
       )}
 
       {shown.length > 0 && (
-        <Panel icon="trendDown" tint="var(--series-1)" title="What the cost is made of" delay={420}>
-          {shown.map((slice, i) => (
-            <div key={slice.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Section title="What the cost is made of">
+          {shown.map((slice) => (
+            <div key={slice.label}>
               <div style={styles.sliceHead}>
-                <span style={styles.sliceLabel}>
-                  <span style={{ ...styles.dot, background: slice.other ? 'var(--label-3)' : `var(--series-${i + 1})` }} />
-                  {slice.label}
-                </span>
+                <span style={font.body}>{slice.label}</span>
                 <span style={styles.sliceAmount}>
-                  {formatCurrency(slice.amount)}
-                  <span style={styles.slicePct}> · {formatPercent(slice.percent)}</span>
+                  {formatCurrency(slice.amount)} <span style={styles.slicePct}>{formatPercent(slice.percent)}</span>
                 </span>
               </div>
-              <Bar pct={slice.percent} fill={slice.other ? 'var(--label-3)' : `var(--series-${i + 1})`} delay={i * 90} />
+              <Bar pct={slice.percent} fill="var(--chart-cost)" />
             </div>
           ))}
-        </Panel>
+        </Section>
       )}
 
-      <div style={styles.grid2}>
-        <MiniPanel
-          icon="clock"
-          tint={color.teal}
-          soft={color.tealSoft}
-          title="Booked ahead"
-          lines={[
-            [`${data.pipelineEvents ?? 0} parties`, null],
-            [formatCurrency(data.pipelineRevenue), 'revenue'],
-            [formatCurrency(data.pipelineProfit), 'profit'],
-          ]}
-          delay={150}
-        />
-        <MiniPanel
-          icon="box"
-          tint={color.indigo}
-          soft={color.indigoSoft}
-          title="Cash & stock"
-          lines={[
-            [formatCurrency(data.purchaseSpend), 'paid to suppliers'],
-            [formatCurrency(data.stockValue), 'stock on hand'],
-            [formatCurrency(data.writeOffValue), 'written off', data.writeOffValue > 0 ? color.danger : null],
-          ]}
-          delay={180}
-        />
-      </div>
+      <Section title="Booked ahead">
+        <Row label="Parties" value={data.pipelineEvents ?? 0} />
+        <Row label="Revenue" value={formatCurrency(data.pipelineRevenue)} />
+        <Row label="Profit" value={formatCurrency(data.pipelineProfit)} />
+      </Section>
 
+      <Section title="Cash & stock">
+        <Row label="Paid to suppliers" value={formatCurrency(data.purchaseSpend)} />
+        <Row label="Stock on hand" value={formatCurrency(data.stockValue)} />
+        <Row
+          label="Written off"
+          value={formatCurrency(data.writeOffValue)}
+          color={data.writeOffValue > 0 ? color.danger : undefined}
+        />
+      </Section>
     </>
   )
 }
 
-function FigureRow({ label, value, strong, ink }) {
-  return (
-    <div style={styles.figureRow}>
-      <span style={{ fontSize: 14, color: strong ? color.text : color.muted, fontWeight: strong ? 600 : 400 }}>{label}</span>
-      <span style={{ fontSize: strong ? 17 : 14, fontWeight: strong ? 800 : 600, color: ink ?? color.text }}>{value}</span>
-    </div>
-  )
-}
-
-function MiniPanel({ icon, tint, soft, title, lines, delay }) {
-  return (
-    <div className="anim-rise" style={{ ...styles.mini, animationDelay: `${delay}ms` }}>
-      <span style={{ ...styles.miniIcon, background: soft, color: tint }}>
-        <Icon name={icon} size={16} strokeWidth={2.2} />
-      </span>
-      <p style={styles.miniTitle}>{title}</p>
-      {lines.map(([value, caption, ink], i) => (
-        <p key={i} style={{ marginTop: i === 0 ? 2 : 6 }}>
-          <span style={{ display: 'block', fontSize: i === 0 ? 16 : 14, fontWeight: 700, color: ink ?? color.text }}>{value}</span>
-          {caption && <span style={{ display: 'block', fontSize: 11, color: color.muted }}>{caption}</span>}
-        </p>
-      ))}
-    </div>
-  )
-}
+const oneDecimal = (n) =>
+  n == null ? 'None' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 /* ── Parties ───────────────────────────────────────────────────────────────── */
 
@@ -394,7 +283,7 @@ function PartiesTab({ period }) {
     return (
       <EmptyState
         icon="balloon"
-        title="No Parties in This Period"
+        title="No parties in this period"
         detail="Profit per party appears here once a booking’s date has passed. Try a longer period."
       />
     )
@@ -406,112 +295,56 @@ function PartiesTab({ period }) {
 
   return (
     <>
-      <Hero
-        gradient={GRADIENTS.parties}
-        label={`${all.length} ${all.length === 1 ? 'party' : 'parties'} · total profit`}
+      <Headline
+        label={`Profit from ${all.length} ${all.length === 1 ? 'party' : 'parties'}`}
+        value={formatCurrency(totalProfit)}
+        tone={totalProfit < 0 ? color.danger : undefined}
+        share={avgMargin}
+        shareLabel="average margin"
         caption={periodCaption(period)}
-        aside={<Ring pct={avgMargin} onDark label="avg margin" />}
-      >
-        <Money value={totalProfit} style={heroValueStyle} />
-        {unrecorded > 0 && (
-          <p style={heroSubStyle}>
-            <Icon name="exclamation" size={13} strokeWidth={2.4} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-            {unrecorded} without food recorded — profit overstated
+      />
+      {unrecorded > 0 && (
+        <Callout tone="warning">
+          <p style={{ ...font.subhead, color: color.text }}>
+            {unrecorded} {unrecorded === 1 ? 'party has' : 'parties have'} no food recorded, so the real profit is lower.
           </p>
-        )}
-      </Hero>
-
-      <SearchField value={query} onChange={setQuery} placeholder="Search customer or package" />
-      <SortChips options={SORTS} value={sort} onChange={setSort} />
-
-      {birthdays.length === 0 && (
-        <EmptyState icon="search" title="No Results" detail={`No party matches “${query.trim()}”.`} />
+        </Callout>
       )}
 
-      {birthdays.map((b, i) => {
-        const up = b.profit >= 0
-        return (
-          <div
-            key={b.bookingId}
-            className="anim-rise"
-            style={{
-              ...styles.partyCard,
-              boxShadow: `inset 4px 0 0 ${up ? color.success : color.danger}, var(--shadow-sm)`,
-              animationDelay: `${Math.min(i, 10) * 45}ms`,
-            }}
-          >
-            <div style={styles.partyTop}>
+      <SearchField value={query} onChange={setQuery} placeholder="Search customer or package" />
+      <OptionChips label="Sort" options={SORTS} value={sort} onChange={setSort} />
+
+      {birthdays.length === 0 && (
+        <EmptyState icon="search" title="No match" detail={`No party matches “${query.trim()}”.`} />
+      )}
+
+      <div className="cell-list">
+        {birthdays.map((b) => (
+          <div key={b.bookingId} className="lazy" style={styles.party}>
+            <div style={styles.itemTop}>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <p style={styles.partyName}>{b.customer}</p>
-                <p style={styles.partyMeta}>
+                <p style={font.headline}>{b.customer}</p>
+                <p style={font.footnote}>
                   {formatDate(b.eventDate)} · {b.tierName ?? 'No package'} · {b.kids} kids
                 </p>
               </div>
-              <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                <p style={{ ...styles.partyProfit, color: up ? color.success : color.danger }}>
-                  {formatCurrency(b.profit)}
-                </p>
-                <Badge tone={up ? 'success' : 'danger'} style={{ marginTop: 3 }}>
-                  <Icon name={up ? 'trendUp' : 'trendDown'} size={11} strokeWidth={2.6} />
-                  {formatPercent(b.marginPercent)}
-                </Badge>
+              <div style={styles.end}>
+                <p style={{ ...font.headline, color: b.profit >= 0 ? color.success : color.danger }}>{formatCurrency(b.profit)}</p>
+                <p style={font.footnote}>{formatPercent(b.marginPercent)} margin</p>
               </div>
             </div>
-
-            <Bar pct={Math.abs(b.marginPercent)} fill={up ? color.success : color.danger} height={6} delay={120 + i * 45} />
-
-            <div style={styles.partyStats}>
-              <Stat label="Revenue" value={formatCurrency(b.revenue)} dot="var(--series-3)" />
-              <Stat label="Cost" value={formatCurrency(b.totalCost)} dot="var(--series-1)" />
-              <Stat label="Per kid" value={formatCurrency(b.profitPerKid)} dot="var(--series-2)" />
-            </div>
-
-            {/* Without recorded food and drink the profit above is overstated —
-                say so on the row rather than letting it read as fact. */}
+            <p style={styles.partyLine}>
+              {formatCurrency(b.revenue)} in, {formatCurrency(b.totalCost)} out, {formatCurrency(b.profitPerKid)} per kid
+            </p>
+            {/* Without recorded food and drink the profit above is overstated, so
+                the row says it rather than letting it read as fact. */}
             {!b.hasProductsRecorded && (
-              <p style={styles.partyWarn}>
-                <Icon name="exclamation" size={13} strokeWidth={2.4} style={{ display: 'inline', verticalAlign: '-2px' }} />{' '}
-                No food or drink recorded — this profit is overstated.
-              </p>
+              <p style={styles.partyWarn}>No food or drink recorded, so this profit is too high.</p>
             )}
           </div>
-        )
-      })}
+        ))}
+      </div>
     </>
-  )
-}
-
-function Stat({ label, value, dot }) {
-  return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      <p style={styles.statLabel}>
-        <span style={{ ...styles.dot, width: 7, height: 7, background: dot }} />
-        {label}
-      </p>
-      <p style={styles.statValue}>{value}</p>
-    </div>
-  )
-}
-
-function SortChips({ options, value, onChange }) {
-  return (
-    <div className="no-scrollbar" style={styles.sortRow} role="radiogroup" aria-label="Sort">
-      {options.map((o) => {
-        const active = o.key === value
-        return (
-          <button
-            key={o.key}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(o.key)}
-            style={{ ...styles.sortChip, ...(active ? styles.sortChipActive : {}) }}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
   )
 }
 
@@ -534,7 +367,6 @@ function StockTab({ show, setShow, onChanged }) {
   const outCount = products.filter((p) => rankOf(p) === 'out').length
   const lowCount = products.filter((p) => rankOf(p) === 'low').length
   const okCount = products.filter((p) => rankOf(p) === 'ok').length
-  const maxValue = Math.max(...products.map((p) => p.stockValue ?? 0), 1)
   const q = query.trim().toLowerCase()
 
   // Trouble first: out of stock, then low, then everything else.
@@ -545,92 +377,53 @@ function StockTab({ show, setShow, onChanged }) {
     .filter((p) => !q || `${p.name} ${p.categoryName ?? ''}`.toLowerCase().includes(q))
     .sort((a, b) => order[rankOf(a)] - order[rankOf(b)] || b.stockValue - a.stockValue)
 
-  const toggle = (key) => setShow((s) => (s === key ? 'all' : key))
+  // The counts are the filters: tap one to see only those.
+  const filters = [
+    { key: 'all', label: 'All', count: products.length },
+    { key: 'needs', label: 'To reorder', count: outCount + lowCount, alert: outCount + lowCount > 0 },
+    { key: 'out', label: 'Out of stock', count: outCount, alert: outCount > 0 },
+    { key: 'low', label: 'Running low', count: lowCount, alert: lowCount > 0 },
+    { key: 'ok', label: 'In stock', count: okCount },
+  ]
 
   return (
     <>
-      <Hero gradient={GRADIENTS.stock} label="Stock on hand" caption={`${products.length} products tracked · right now`}>
-        <Money value={data.totalStockValue} style={heroValueStyle} />
-      </Hero>
-
-      {/* The three counts double as filters: tap one to see only those. */}
-      <div style={styles.grid3}>
-        <KpiTile icon="xmark" tint={color.danger} soft={color.dangerSoft} label="Out of stock"
-          active={show === 'out'} onClick={() => toggle('out')} delay={60}>
-          <CountNumber value={outCount} />
-        </KpiTile>
-        <KpiTile icon="exclamation" tint={color.warning} soft={color.warningSoft} label="Running low"
-          active={show === 'low'} onClick={() => toggle('low')} delay={110}>
-          <CountNumber value={lowCount} />
-        </KpiTile>
-        <KpiTile icon="check" tint={color.success} soft={color.successSoft} label="In stock"
-          active={show === 'ok'} onClick={() => toggle('ok')} delay={160}>
-          <CountNumber value={okCount} />
-        </KpiTile>
-      </div>
+      <Headline
+        label="Stock on hand"
+        value={formatCurrency(data.totalStockValue)}
+        caption={`${products.length} products tracked, right now`}
+      />
 
       <SearchField value={query} onChange={setQuery} placeholder="Search products" />
-      <p style={{ ...styles.hint, marginTop: -6 }}>Tap a product to record a delivery or a stock count.</p>
+      <OptionChips label="Filter stock" options={filters} value={show} onChange={setShow} />
+      <p style={font.footnote}>Tap a product to record a delivery or a stock count.</p>
 
-      <Panel
-        icon="box"
-        tint="var(--series-1)"
-        title={
-          show === 'all'
-            ? 'Every product'
-            : show === 'needs'
-              ? 'To reorder'
-              : show === 'out'
-                ? 'Out of stock'
-                : show === 'low'
-                  ? 'Running low'
-                  : 'In stock'
-        }
-        right={show !== 'all' && (
-          <button type="button" onClick={() => setShow('all')} style={styles.clearFilter}>
-            Show all
-          </button>
-        )}
-        delay={200}
-      >
-        {list.length === 0 && <p style={styles.hint}>Nothing here.</p>}
-        {list.map((p, i) => {
+      {list.length === 0 && (
+        <EmptyState icon="box" title="Nothing here" detail={q ? `No product matches “${query.trim()}”.` : undefined} />
+      )}
+      <div className="cell-list bleed">
+        {list.map((p) => {
           const rank = rankOf(p)
           return (
-            // A row of several blocks, so a div acting as a button rather than a <button>.
-            <div
-              key={p.id}
-              role="button"
-              tabIndex={0}
-              className="cell-button"
-              style={styles.stockRow}
-              onClick={() => setEditing(p)}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setEditing(p))}
-            >
-              <div style={styles.stockTop}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={styles.stockName}>{p.name}</p>
-                  <p style={styles.stockMeta}>
-                    {p.categoryName ?? 'Uncategorised'} · {formatCurrency(p.stockValue)}
-                  </p>
-                </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <p style={styles.stockQty}>{formatQuantity(p.quantityOnHand, p.baseUnit)}</p>
-                  {rank === 'out' ? (
-                    <Badge tone="danger"><Icon name="xmark" size={10} strokeWidth={3} />Out</Badge>
-                  ) : rank === 'low' ? (
-                    <Badge tone="warning"><Icon name="exclamation" size={10} strokeWidth={2.6} />Low</Badge>
-                  ) : (
-                    <Badge tone="success"><Icon name="check" size={10} strokeWidth={3} />OK</Badge>
-                  )}
-                </div>
-              </div>
-              {/* Bar = share of the stock money tied up in this product. */}
-              <Bar pct={((p.stockValue ?? 0) / maxValue) * 100} fill="var(--series-1)" height={5} delay={Math.min(i, 12) * 40} />
-            </div>
+            <button key={p.id} type="button" className="cell-button" style={styles.stockRow} onClick={() => setEditing(p)}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ ...font.body, display: 'block', fontWeight: 500 }}>{p.name}</span>
+                <span style={{ ...font.footnote, display: 'block' }}>
+                  {p.categoryName ?? 'Uncategorised'} · {formatCurrency(p.stockValue)}
+                </span>
+              </span>
+              <span style={styles.end}>
+                <span style={{ ...font.headline, display: 'block' }}>{formatQuantity(p.quantityOnHand, p.baseUnit)}</span>
+                {rank !== 'ok' && (
+                  <span style={{ ...styles.rank, color: rank === 'out' ? color.danger : color.warning }}>
+                    {rank === 'out' ? 'Out of stock' : 'Running low'}
+                  </span>
+                )}
+              </span>
+            </button>
           )
         })}
-      </Panel>
+      </div>
 
       {editing && (
         <StockSheet
@@ -669,232 +462,104 @@ function ProductsTab({ period }) {
   const products = [...(data.products ?? [])]
     .filter((p) => !q || p.productName.toLowerCase().includes(q))
     .sort((a, b) => (sort === 'revenue' ? b.revenue - a.revenue : sort === 'low' ? a.profit - b.profit : b.profit - a.profit))
-  const maxAbs = Math.max(...(data.products ?? []).map((p) => Math.abs(p.profit)), 1)
 
   return (
     <>
-      <Hero
-        gradient={GRADIENTS.products}
+      <Headline
         label="Gross margin on what sold"
+        value={formatCurrency(data.profit)}
+        tone={data.profit < 0 ? color.danger : undefined}
+        share={data.marginPercent}
         caption={periodCaption(period)}
-        aside={<Ring pct={data.marginPercent} onDark />}
       >
-        <Money value={data.profit} style={heroValueStyle} />
-        <p style={heroSubStyle}>
-          {formatCurrency(data.revenue)} sold · {formatCurrency(data.cogs)} cost
-        </p>
-      </Hero>
+        {formatCurrency(data.revenue)} sold, {formatCurrency(data.cogs)} cost
+      </Headline>
 
-      <div style={styles.grid2}>
-        <KpiTile icon="wallet" tint={color.indigo} soft={color.indigoSoft} label="Paid to suppliers" delay={60}>
-          <Money value={data.purchaseSpend} />
-        </KpiTile>
-        <KpiTile
-          icon="trash"
-          tint={data.writeOffValue > 0 ? color.danger : color.muted}
-          soft={data.writeOffValue > 0 ? color.dangerSoft : color.surfaceMuted}
-          label="Written off"
-          delay={110}
-        >
-          <Money value={data.writeOffValue} />
-        </KpiTile>
+      <div>
+        <Figures
+          items={[
+            { label: 'Paid to suppliers', value: formatCurrency(data.purchaseSpend) },
+            {
+              label: 'Written off',
+              value: formatCurrency(data.writeOffValue),
+              ink: data.writeOffValue > 0 ? color.danger : undefined,
+            },
+          ]}
+        />
+        <p style={font.footnote}>Restocking is cash out, not a cost of what sold. Stock can outlive the month.</p>
       </div>
-      <p style={styles.hint}>
-        Restocking is cash out in this window but not a cost of what sold — stock outlives the month.
-      </p>
 
       <SearchField value={query} onChange={setQuery} placeholder="Search products" />
-      <SortChips options={PRODUCT_SORTS} value={sort} onChange={setSort} />
+      <OptionChips label="Sort" options={PRODUCT_SORTS} value={sort} onChange={setSort} />
 
-      <Panel icon="tag" tint={color.violet} title="Product by product" delay={160}>
-        {products.length === 0 && <p style={styles.hint}>Nothing was sold in this period.</p>}
-        {products.map((p, i) => {
-          const up = p.profit >= 0
-          return (
-            <div key={p.productId} style={styles.stockRow}>
-              <div style={styles.stockTop}>
-                <span style={styles.rank}>{i + 1}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={styles.stockName}>{p.productName}</p>
-                  <p style={styles.stockMeta}>
-                    sold {formatQuantity(p.quantitySold, p.baseUnit)} · {formatCurrency(p.revenue)} in
-                  </p>
-                </div>
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <p style={{ ...styles.stockQty, color: up ? color.success : color.danger }}>
-                    {formatCurrency(p.profit)}
-                  </p>
-                  <p style={styles.stockMeta}>{formatCurrency(p.cogs)} cost</p>
-                </div>
-              </div>
-              <Bar pct={(Math.abs(p.profit) / maxAbs) * 100} fill={up ? color.success : color.danger} height={5} delay={Math.min(i, 12) * 40} />
+      {products.length === 0 && (
+        <EmptyState
+          icon="tag"
+          title={q ? 'No match' : 'Nothing was sold in this period'}
+          detail={q ? `No product matches “${query.trim()}”.` : undefined}
+        />
+      )}
+      <div className="cell-list">
+        {products.map((p) => (
+          <div key={p.productId} style={{ ...styles.itemTop, padding: '12px 0' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <p style={{ ...font.body, fontWeight: 500 }}>{p.productName}</p>
+              <p style={font.footnote}>
+                {formatQuantity(p.quantitySold, p.baseUnit)} sold for {formatCurrency(p.revenue)}
+              </p>
             </div>
-          )
-        })}
-      </Panel>
+            <div style={styles.end}>
+              <p style={{ ...font.headline, color: p.profit >= 0 ? color.success : color.danger }}>{formatCurrency(p.profit)}</p>
+              <p style={font.footnote}>{formatCurrency(p.cogs)} cost</p>
+            </div>
+          </div>
+        ))}
+      </div>
     </>
   )
 }
 
 const styles = {
-  container: { padding: '0 16px 32px', display: 'flex', flexDirection: 'column', gap: 14 },
-  stack: { display: 'flex', flexDirection: 'column', gap: 14 },
+  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 },
+  stack: { display: 'flex', flexDirection: 'column', gap: 20 },
 
-  tabs: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 },
-  tab: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 5,
-    padding: '10px 4px 9px',
-    borderRadius: 16,
-    border: 'none',
-    background: color.surface,
-    boxShadow: 'var(--shadow-sm)',
-    color: color.text,
-    fontSize: 12,
-    fontWeight: 600,
-    transition: 'background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease',
-  },
-  tabIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 11,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transition: 'background-color 0.25s ease',
-  },
-
-  grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-  grid3: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 },
-  divider: { height: 0.5, background: color.border },
-  hint: { fontSize: 12, color: color.muted, lineHeight: 1.45, padding: '0 4px' },
-
-  figureRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
-
-  issue: { borderLeft: '3px solid', paddingLeft: 12 },
-  issueHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  issueTitle: { fontSize: 14, fontWeight: 600, color: color.text },
-  issueDetail: { fontSize: 13, color: color.muted, marginTop: 3, lineHeight: 1.4 },
-  issueAction: { fontSize: 13, color: color.primary, marginTop: 5, fontWeight: 600 },
-
-
-  sliceHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
-  sliceLabel: { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, color: color.text, fontWeight: 500 },
-  sliceAmount: { fontSize: 13, color: color.text, fontWeight: 700, flexShrink: 0 },
-  slicePct: { color: color.muted, fontWeight: 500 },
-  dot: { width: 9, height: 9, borderRadius: 3, display: 'inline-block', flexShrink: 0 },
-
-  mini: {
-    background: color.surface,
-    borderRadius: 18,
-    padding: 14,
-    boxShadow: 'var(--shadow-sm)',
-    minWidth: 0,
-  },
-  miniIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniTitle: { fontSize: 12, color: color.muted, fontWeight: 600, marginTop: 8 },
-
-  sortRow: { display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -16px', padding: '0 16px' },
-  sortChip: {
-    minHeight: 32,
-    padding: '0 12px',
-    borderRadius: radius.pill,
-    border: 'none',
-    background: color.surfaceMuted,
-    color: color.text,
-    fontSize: 13,
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-    flexShrink: 0,
-  },
-  sortChipActive: { background: color.text, color: color.surface, fontWeight: 600 },
-
-  partyCard: {
-    background: color.surface,
-    borderRadius: 18,
-    padding: '14px 14px 14px 18px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 10,
-  },
-  partyTop: { display: 'flex', justifyContent: 'space-between', gap: 12 },
-  partyName: { fontSize: 15, fontWeight: 700, color: color.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  partyMeta: { fontSize: 12, color: color.muted, marginTop: 3 },
-  partyProfit: { fontSize: 16, fontWeight: 800 },
-  partyStats: { display: 'flex', gap: 10 },
-  statLabel: { display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: color.muted },
-  statValue: { fontSize: 13, color: color.text, fontWeight: 700, marginTop: 2 },
-  partyWarn: {
-    fontSize: 12,
-    color: color.warning,
-    fontWeight: 600,
-    lineHeight: 1.4,
-    background: color.warningSoft,
-    borderRadius: 10,
-    padding: '7px 10px',
-  },
-
-  clearFilter: {
-    border: 'none',
-    background: color.primarySoft,
-    color: color.primary,
-    fontSize: 12,
-    fontWeight: 600,
-    borderRadius: radius.pill,
-    padding: '5px 10px',
-  },
-  stockRow: { display: 'flex', flexDirection: 'column', gap: 7, padding: '6px 0 10px', borderBottom: `0.5px solid ${color.border}`, cursor: 'pointer' },
-
-  lowCard: {
+  low: {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
     width: '100%',
-    minHeight: 56,
+    minHeight: 60,
     padding: '10px 14px',
     border: 'none',
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     background: color.warningSoft,
     color: color.text,
     textAlign: 'left',
   },
-  lowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    background: color.warning,
-    color: '#fff',
+  lowTitle: { ...font.headline, display: 'block' },
+  lowList: { ...font.footnote, display: 'block', color: color.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+
+  sliceHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, marginBottom: 6 },
+  sliceAmount: { fontSize: size.callout, fontWeight: 600, flexShrink: 0 },
+  slicePct: { color: color.muted, fontWeight: 400 },
+
+  itemTop: { display: 'flex', alignItems: 'flex-start', gap: 12 },
+  end: { textAlign: 'right', flexShrink: 0 },
+  party: { padding: '12px 0', containIntrinsicSize: 'auto 88px' },
+  partyLine: { ...font.footnote, marginTop: 4 },
+  partyWarn: { ...font.footnote, color: color.warning, fontWeight: 600, marginTop: 2 },
+
+  stockRow: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    gap: 12,
+    width: '100%',
+    minHeight: 64,
+    padding: '10px 16px',
+    background: 'transparent',
+    border: 'none',
+    textAlign: 'left',
+    color: color.text,
   },
-  lowTitle: { display: 'block', fontSize: 14, fontWeight: 600 },
-  lowList: { display: 'block', fontSize: 12, color: color.muted, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  stockTop: { display: 'flex', alignItems: 'center', gap: 10 },
-  stockName: { fontSize: 14, color: color.text, fontWeight: 500 },
-  stockMeta: { fontSize: 12, color: color.muted, marginTop: 2 },
-  stockQty: { fontSize: 14, fontWeight: 700, color: color.text, marginBottom: 3 },
-  rank: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    background: color.surfaceMuted,
-    color: color.muted,
-    fontSize: 11,
-    fontWeight: 700,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
+  rank: { ...font.footnote, display: 'block', fontWeight: 600 },
 }

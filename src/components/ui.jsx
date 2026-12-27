@@ -1,33 +1,25 @@
+import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackHandler } from '../lib/backStack'
-import { STATUS_LABEL } from '../utils/format'
-import { STATUS_TONE, color, font, radius, shadow } from '../theme'
+import { color, font, inkOn, radius, shadow, size } from '../theme'
 import Icon from './Icon'
 
 /* ── Structure ─────────────────────────────────────────────────────────────── */
 
-export function Card({ children, style, ...rest }) {
-  return <div style={{ ...styles.card, ...style }} {...rest}>{children}</div>
-}
-
-export function Overline({ children, style }) {
-  return <p style={{ ...font.overline, ...style }}>{children}</p>
-}
-
 /**
- * An inset grouped section: a quiet header above a rounded card, and an
- * optional footnote under it. The workhorse of every detail and form screen.
+ * A titled block of the page. Blocks are split by a hairline, not boxed: the
+ * page itself is the surface, so nothing is nested inside a card.
  */
 export function Section({ title, action, footer, children, style }) {
   return (
-    <section style={styles.section}>
+    <section className="section">
       {(title || action) && (
         <div style={styles.sectionHead}>
-          <Overline>{title}</Overline>
+          <h2 style={styles.sectionTitle}>{title}</h2>
           {action}
         </div>
       )}
-      <div className="section-card" style={{ ...styles.sectionCard, ...style }}>
+      <div className="section-body" style={style}>
         {children}
       </div>
       {footer && <p style={styles.sectionFooter}>{footer}</p>}
@@ -35,14 +27,11 @@ export function Section({ title, action, footer, children, style }) {
   )
 }
 
-/** Label on the left, value on the right — a grouped-table row. */
-export function Row({ label, value, bold, color: valueColor, icon, tint }) {
+/** Label on the left, value on the right. */
+export function Row({ label, value, bold, color: valueColor }) {
   return (
     <div className="ios-row" style={styles.row}>
-      <span style={styles.rowLead}>
-        {icon && <IconTile name={icon} tint={tint} size={26} />}
-        <span style={styles.rowLabel}>{label}</span>
-      </span>
+      <span style={styles.rowLabel}>{label}</span>
       <span
         style={{
           ...styles.rowValue,
@@ -56,60 +45,103 @@ export function Row({ label, value, bold, color: valueColor, icon, tint }) {
   )
 }
 
-/** A rounded, tinted square holding a glyph — the Settings-app row icon. */
-export function IconTile({ name, tint = color.primary, size = 30 }) {
-  return (
-    <span style={{ ...styles.iconTile, width: size, height: size, background: tint }}>
-      <Icon name={name} size={size * 0.62} strokeWidth={2.1} />
-    </span>
-  )
-}
-
 /**
- * A tappable grouped-table row: icon, title, optional detail, chevron.
- * `destructive` renders the red, centred action row that ends a screen.
+ * A tappable row that opens something: icon, title, optional detail, chevron.
+ * `destructive` is the red row that ends a screen.
  */
-export function ListRow({ icon, tint, title, detail, onClick, disabled, destructive, chevron = true }) {
-  if (destructive) {
-    return (
-      <button
-        type="button"
-        className="ios-row cell-button"
-        disabled={disabled}
-        onClick={onClick}
-        style={{ ...styles.listRow, justifyContent: 'center', color: color.danger, ...(disabled ? styles.off : {}) }}
-      >
-        <span style={{ fontSize: 14, fontWeight: 500 }}>{title}</span>
-      </button>
-    )
-  }
+export function ListRow({ icon, title, detail, onClick, disabled, destructive }) {
   return (
     <button
       type="button"
-      className="ios-row cell-button"
+      className="ios-row cell-button bleed"
       disabled={disabled}
       onClick={onClick}
-      style={{ ...styles.listRow, ...(disabled ? styles.off : {}) }}
+      style={{ ...styles.listRow, ...(destructive ? { color: color.danger } : {}), ...(disabled ? styles.off : {}) }}
     >
-      {icon && <IconTile name={icon} tint={tint} />}
+      {icon && <Icon name={icon} size={22} strokeWidth={1.9} style={{ color: destructive ? color.danger : color.muted }} />}
       <span style={styles.listTitle}>{title}</span>
       {detail != null && <span style={styles.listDetail}>{detail}</span>}
-      {chevron && <Icon name="chevronRight" size={16} strokeWidth={2.4} style={{ color: color.faint }} />}
+      {!destructive && <Icon name="chevronRight" size={16} strokeWidth={2.2} style={{ color: color.faint }} />}
     </button>
   )
 }
 
-export function Divider({ style }) {
-  return <div style={{ height: 0.5, background: color.border, ...style }} />
+/** Figures that sum up the list below them, in one line rather than three cards. */
+export function Summary({ items }) {
+  return (
+    <div style={styles.summary}>
+      {items.map((it) => (
+        <span key={it.label} style={styles.summaryItem}>
+          <b style={{ ...styles.summaryValue, color: it.tone ? color[it.tone] : color.text }}>{it.value}</b> {it.label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** A person's or staff member's initial on the colour the owner gave them. */
+export function Avatar({ name, hex }) {
+  return (
+    <span aria-hidden="true" style={{ ...styles.avatar, background: hex || color.muted, color: inkOn(hex) }}>
+      {(name ?? '?').slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+/** Previous month, the month, next month. */
+export function MonthBar({ label, hint, onPrev, onNext, onLabel, labelDisabled, prevLabel, nextLabel }) {
+  return (
+    <div style={styles.monthBar}>
+      <button type="button" style={styles.monthStep} onClick={onPrev} aria-label={prevLabel}>
+        <Icon name="chevronLeft" size={22} strokeWidth={2.2} />
+      </button>
+      <button type="button" style={styles.monthLabel} onClick={onLabel} disabled={labelDisabled}>
+        <span style={font.title3}>{label}</span>
+        {hint && <span style={{ ...font.caption, color: color.primary }}>{hint}</span>}
+      </button>
+      <button type="button" style={styles.monthStep} onClick={onNext} aria-label={nextLabel}>
+        <Icon name="chevronRight" size={22} strokeWidth={2.2} />
+      </button>
+    </div>
+  )
+}
+
+/** A tinted panel for the one thing on a screen that needs reading first. */
+export function Callout({ tone = 'warning', icon = 'exclamation', children, style, ...rest }) {
+  const [ink, wash] = TONES[tone]
+  return (
+    <div style={{ ...styles.callout, background: wash, ...style }} {...rest}>
+      {icon && <Icon name={icon} size={20} strokeWidth={2} style={{ color: ink, marginTop: 1 }} />}
+      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+    </div>
+  )
+}
+
+/** Why something could not be done, next to where it was tried. */
+export function InlineError({ children, style }) {
+  if (!children) return null
+  return (
+    <p role="alert" style={{ ...styles.inlineError, ...style }}>
+      {children}
+    </p>
+  )
 }
 
 /* ── Controls ──────────────────────────────────────────────────────────────── */
 
 export function Field({ label, hint, error, children }) {
+  const id = useId()
+  // A single text field takes the label itself; a row of chips becomes a group.
+  const isInput = isValidElement(children) && (children.type === Input || children.type === TextArea)
   return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      {label && <label style={styles.label}>{label}</label>}
-      {children}
+    <div data-error={error ? '' : undefined} style={{ flex: 1, minWidth: 0 }} role={isInput ? undefined : 'group'} aria-labelledby={isInput ? undefined : id}>
+      {label &&
+        (isInput ? (
+          <label htmlFor={id} style={styles.label}>{label}</label>
+        ) : (
+          <span id={id} style={styles.label}>{label}</span>
+        ))}
+      {isInput ? cloneElement(children, { id }) : children}
       {error ? (
         <p style={styles.fieldError} role="alert">{error}</p>
       ) : hint ? (
@@ -140,7 +172,7 @@ export function TextArea({ style, ...rest }) {
   )
 }
 
-/** The rounded grey search field from the top of every iOS list. */
+/** Search, at the top of a list. */
 export function SearchField({ value, onChange, placeholder = 'Search', style }) {
   return (
     <div style={{ ...styles.searchWrap, ...style }}>
@@ -164,21 +196,27 @@ export function SearchField({ value, onChange, placeholder = 'Search', style }) 
   )
 }
 
-export function Chip({ active, disabled, children, style, ...rest }) {
+/**
+ * A choice in a set. Selected is always the same solid ink, on every screen.
+ * `count` is how many things are behind it; `hex` is a package colour, which
+ * shows as a dot and fills the chip when selected.
+ */
+export function Chip({ active, disabled, count, alert, hex, children, style, ...rest }) {
+  const on = active ? (hex ? { background: hex, color: inkOn(hex) } : styles.chipActive) : {}
   return (
     <button
       type="button"
       disabled={disabled}
-      aria-pressed={active}
-      style={{
-        ...styles.chip,
-        ...(active ? styles.chipActive : {}),
-        ...(disabled ? styles.chipDisabled : {}),
-        ...style,
-      }}
+      aria-pressed={rest.role ? undefined : !!active}
+      aria-checked={rest.role === 'radio' ? !!active : undefined}
+      style={{ ...styles.chip, ...on, ...(disabled ? styles.chipDisabled : {}), ...style }}
       {...rest}
     >
+      {hex && !active && <span style={{ ...styles.chipDot, background: hex }} />}
       {children}
+      {count != null && (
+        <span style={{ ...styles.chipCount, ...(alert && !active ? { color: color.warning, fontWeight: 700 } : {}) }}>{count}</span>
+      )}
     </button>
   )
 }
@@ -187,7 +225,24 @@ export function ChipRow({ children, style }) {
   return <div style={{ ...styles.chipRow, ...style }}>{children}</div>
 }
 
-/** iOS segmented control — the primary way to switch views. */
+/** Chips on one line that scrolls sideways, always keeping the chosen one in view. */
+export function ChipScroller({ label, value, children }) {
+  const row = useRef(null)
+  useEffect(() => {
+    const el = row.current
+    const on = el?.querySelector('[aria-checked="true"], [aria-pressed="true"]')
+    if (!on) return
+    const target = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+    el.scrollTo({ left: Math.max(0, target) })
+  }, [value])
+  return (
+    <div ref={row} className="no-scrollbar bleed" style={styles.chipScroller} role="radiogroup" aria-label={label}>
+      {children}
+    </div>
+  )
+}
+
+/** Two to four views of the same thing. */
 export function Segmented({ options, value, onChange, style }) {
   return (
     <div role="tablist" style={{ ...styles.segmented, ...style }}>
@@ -249,13 +304,13 @@ export function Stepper({ value, onChange, min = 0, max = Infinity, readOnly }) 
 // or plain, so a screen never has two buttons shouting at once.
 const BUTTON_VARIANT = {
   primary: { background: color.primary, color: color.onPrimary },
-  tinted: { background: color.primarySoft, color: color.primary },
+  tinted: { background: color.primarySoft, color: color.primaryDark },
   success: { background: color.successSoft, color: color.success },
   danger: { background: color.dangerSoft, color: color.danger },
-  violet: { background: color.violetSoft, color: color.violet },
-  warning: { background: color.warningSoft, color: color.warning },
   neutral: { background: color.surfaceMuted, color: color.text },
   ghost: { background: 'transparent', color: color.primary },
+  // On a tinted panel, where a grey fill would look disabled.
+  quiet: { background: 'color-mix(in srgb, var(--label) 9%, transparent)', color: color.text },
 }
 
 export function Button({ variant = 'primary', size, full, disabled, children, style, ...rest }) {
@@ -283,74 +338,21 @@ const TONES = {
   success: [color.success, color.successSoft],
   warning: [color.warning, color.warningSoft],
   danger: [color.danger, color.dangerSoft],
-  violet: [color.violet, color.violetSoft],
   primary: [color.primaryDark, color.primarySoft],
-  pink: [color.pink, color.pinkSoft],
-  teal: [color.teal, color.tealSoft],
-  indigo: [color.indigo, color.indigoSoft],
 }
 
-export function Badge({ tone = 'slate', dot, children, style }) {
+export function Badge({ tone = 'slate', children, style }) {
   const [ink, wash] = TONES[tone] ?? TONES.slate
-  return (
-    <span style={{ ...styles.badge, color: ink, background: wash, ...style }}>
-      {dot && <span style={{ ...styles.badgeDot, background: ink }} />}
-      {children}
-    </span>
-  )
+  return <span style={{ ...styles.badge, color: ink, background: wash, ...style }}>{children}</span>
 }
 
-/** A booking's status, always as dot + word — never colour alone. */
-export function StatusBadge({ status, style }) {
+/** A package name with the colour the owner gave it on the web admin. */
+export function PackageName({ name, accent, style }) {
   return (
-    <Badge tone={STATUS_TONE[status] ?? 'slate'} dot style={style}>
-      {STATUS_LABEL[status] ?? status}
-    </Badge>
-  )
-}
-
-/**
- * Whether the customer's order is taken — a separate question from status, so
- * it carries an icon and never a status colour of its own. Same words as the
- * web admin: "Order ready" / "Needs call".
- */
-export function OrderBadge({ isComplete, style }) {
-  return (
-    <Badge tone={isComplete ? 'success' : 'warning'} style={style}>
-      <Icon name={isComplete ? 'check' : 'phone'} size={12} strokeWidth={2.6} />
-      {isComplete ? 'Order ready' : 'Needs call'}
-    </Badge>
-  )
-}
-
-/**
- * A package, drawn in the colour the owner gave it on the web admin: a wash of
- * that colour behind a solid dot, with the name in label colour so it stays
- * readable whatever colour was picked.
- */
-export function PackageBadge({ name, accent, style }) {
-  return (
-    <span
-      style={{
-        ...styles.badge,
-        color: color.text,
-        background: `color-mix(in srgb, ${accent} 16%, transparent)`,
-        ...style,
-      }}
-    >
-      <span style={{ ...styles.badgeDot, width: 7, height: 7, borderRadius: 4, background: accent }} />
+    <span style={{ ...styles.packageName, ...style }}>
+      <span style={{ ...styles.packageDot, background: accent || color.faint }} />
       {name ?? 'No package'}
     </span>
-  )
-}
-
-/** A small icon + number chip for counts: kids, adults, bookings. */
-export function CountBadge({ icon, value, tone = 'slate', style }) {
-  return (
-    <Badge tone={tone} style={style}>
-      <Icon name={icon} size={12} strokeWidth={2.4} />
-      {value}
-    </Badge>
   )
 }
 
@@ -385,7 +387,7 @@ export function Sheet({ title, subtitle, onClose, children, footer }) {
             {subtitle && <p style={styles.sheetSubtitle}>{subtitle}</p>}
           </div>
           <button type="button" style={styles.sheetClose} onClick={onClose} aria-label="Close">
-            <Icon name="xmark" size={15} strokeWidth={2.6} />
+            <Icon name="xmark" size={20} strokeWidth={2.2} />
           </button>
         </div>
         <div style={styles.sheetBody}>{children}</div>
@@ -402,7 +404,7 @@ export function EmptyState({ icon = 'calendar', title, detail, action }) {
   return (
     <div style={styles.empty}>
       <div style={styles.emptyIcon}>
-        <Icon name={icon} size={30} strokeWidth={1.8} />
+        <Icon name={icon} size={32} strokeWidth={1.6} />
       </div>
       <p style={styles.emptyTitle}>{title}</p>
       {detail && <p style={styles.emptyDetail}>{detail}</p>}
@@ -415,12 +417,12 @@ export function ErrorState({ message, onRetry }) {
   return (
     <EmptyState
       icon="exclamation"
-      title="Couldn’t load this"
+      title="This didn’t load"
       detail={message}
       action={
         onRetry && (
           <Button variant="tinted" size="small" onClick={onRetry}>
-            Try Again
+            Try again
           </Button>
         )
       }
@@ -428,117 +430,127 @@ export function ErrorState({ message, onRetry }) {
   )
 }
 
-/** Calm placeholder blocks while data loads — better than a spinner that says nothing. */
-export function Skeleton({ height = 76, style }) {
-  return <div className="skeleton" style={{ ...styles.skeleton, height, ...style }} />
-}
-
+/** Placeholder rows in the shape of the list that is on its way. */
 export function SkeletonList({ count = 4 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-busy="true" aria-label="Loading">
+    <div className="cell-list" aria-busy="true" aria-label="Loading">
       {Array.from({ length: count }, (_, i) => (
-        <Skeleton key={i} style={{ opacity: 1 - i * 0.15 }} />
+        <div key={i} className="skeleton" style={{ ...styles.skeletonRow, animationDelay: `${i * 90}ms` }}>
+          <span style={{ ...styles.skeletonBar, width: 38, height: 16 }} />
+          <span style={{ flex: 1 }}>
+            <span style={{ ...styles.skeletonBar, width: `${62 - (i % 3) * 9}%`, height: 15 }} />
+            <span style={{ ...styles.skeletonBar, width: `${44 + (i % 2) * 10}%`, height: 12, marginTop: 9 }} />
+          </span>
+          <span style={{ ...styles.skeletonBar, width: 64, height: 15 }} />
+        </div>
       ))}
     </div>
   )
 }
 
 const styles = {
-  card: { background: color.surface, borderRadius: radius.lg, boxShadow: shadow.md, padding: 16 },
+  sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28, marginBottom: 8 },
+  sectionTitle: { ...font.title3 },
+  sectionFooter: { ...font.footnote, paddingTop: 8 },
 
-  section: { display: 'flex', flexDirection: 'column', minWidth: 0 },
-  sectionHead: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    padding: '0 16px 7px',
-    minHeight: 24,
-  },
-  sectionCard: {
-    background: color.surface,
-    borderRadius: radius.lg,
-    boxShadow: shadow.sm,
-    padding: '14px 16px',
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  sectionFooter: { ...font.footnote, padding: '7px 16px 0' },
+  row: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, padding: '12px 0' },
+  rowLabel: { ...font.body, color: color.muted, flexShrink: 0 },
+  rowValue: { ...font.body, textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere' },
+  rowValueBold: { fontWeight: 600 },
 
-  row: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
-    padding: '10px 0',
-  },
-  rowLead: { display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 },
-  rowLabel: { color: color.text, fontSize: 14 },
-  rowValue: { color: color.muted, fontSize: 14, textAlign: 'right', minWidth: 0, overflowWrap: 'anywhere' },
-  rowValueBold: { color: color.text, fontWeight: 600 },
-
-  iconTile: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    color: '#fff',
-    flexShrink: 0,
-  },
   listRow: {
     display: 'flex',
     alignItems: 'center',
     gap: 14,
     width: 'calc(100% + 32px)',
-    minHeight: 50,
-    margin: '0 -16px',
+    minHeight: 56,
     padding: '8px 16px',
     background: 'transparent',
     border: 'none',
     textAlign: 'left',
     color: color.text,
   },
-  listTitle: { flex: 1, minWidth: 0, fontSize: 14 },
-  listDetail: { fontSize: 14, color: color.muted, flexShrink: 0 },
-  off: { opacity: 0.4 },
+  listTitle: { flex: 1, minWidth: 0, fontSize: size.body, fontWeight: 500 },
+  listDetail: { fontSize: size.callout, color: color.muted, flexShrink: 0 },
+  off: { opacity: 0.45 },
 
-  label: { display: 'block', color: color.muted, fontSize: 11, fontWeight: 500, margin: '0 0 6px 4px' },
+  summary: { display: 'flex', flexWrap: 'wrap', gap: '4px 20px' },
+  summaryItem: { ...font.subhead },
+  summaryValue: { fontSize: size.title, fontWeight: 700 },
+
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    fontSize: size.body,
+    fontWeight: 700,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+
+  monthBar: { display: 'flex', alignItems: 'center', margin: '0 -12px' },
+  monthStep: {
+    width: 48,
+    height: 48,
+    flexShrink: 0,
+    border: 'none',
+    background: 'none',
+    color: color.primary,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthLabel: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    border: 'none',
+    background: 'none',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  callout: { display: 'flex', gap: 12, padding: 16, borderRadius: radius.md },
+  inlineError: { ...font.subhead, color: color.danger, background: color.dangerSoft, borderRadius: radius.md, padding: '12px 14px' },
+
+  label: { ...font.overline, display: 'block', marginBottom: 6 },
   input: {
     width: '100%',
-    minHeight: 42,
+    minHeight: 48,
     background: color.surfaceMuted,
     color: color.text,
     borderRadius: radius.md,
     padding: '12px 14px',
-    fontSize: 14,
+    fontSize: size.body,
     border: 'none',
-    boxSizing: 'border-box',
-    transition: 'box-shadow 0.15s ease',
   },
   inputInvalid: { background: color.dangerSoft, boxShadow: `inset 0 0 0 1.5px ${color.danger}` },
-  fieldHint: { fontSize: 11, color: color.muted, margin: '6px 0 0 4px', lineHeight: 1.35 },
-  fieldError: { fontSize: 11, color: color.danger, margin: '6px 0 0 4px', fontWeight: 500 },
+  fieldHint: { ...font.footnote, marginTop: 6 },
+  fieldError: { ...font.footnote, color: color.danger, marginTop: 6, fontWeight: 600 },
 
   searchWrap: { position: 'relative', display: 'flex', alignItems: 'center' },
-  searchIcon: { position: 'absolute', left: 11, color: color.muted, pointerEvents: 'none' },
+  searchIcon: { position: 'absolute', left: 14, color: color.muted, pointerEvents: 'none' },
   searchInput: {
     width: '100%',
-    minHeight: 40,
+    minHeight: 48,
     background: color.surfaceMuted,
     color: color.text,
     border: 'none',
     borderRadius: radius.md,
-    padding: '8px 38px 8px 36px',
-    fontSize: 14,
+    padding: '8px 48px 8px 42px',
+    fontSize: size.body,
     WebkitAppearance: 'none',
     appearance: 'none',
   },
   searchClear: {
     position: 'absolute',
-    right: 4,
-    width: 36,
-    height: 36,
+    right: 0,
+    width: 48,
+    height: 48,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -547,96 +559,85 @@ const styles = {
   },
 
   chipRow: { display: 'flex', gap: 8, flexWrap: 'wrap' },
+  chipScroller: { position: 'relative', display: 'flex', gap: 8, overflowX: 'auto', padding: '0 16px' },
   chip: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    padding: '0 15px',
+    justifyContent: 'center',
+    gap: 7,
+    minHeight: 44,
+    padding: '0 16px',
     borderRadius: radius.pill,
     background: color.surfaceMuted,
     border: 'none',
     color: color.text,
-    fontWeight: 500,
-    fontSize: 13,
+    fontWeight: 600,
+    fontSize: size.callout,
     whiteSpace: 'nowrap',
+    flexShrink: 0,
   },
-  chipActive: { background: color.primary, color: color.onPrimary, fontWeight: 600 },
-  chipDisabled: { color: color.faint, textDecoration: 'line-through' },
+  chipActive: { background: color.text, color: color.bg },
+  chipDisabled: { color: color.muted, textDecoration: 'line-through', opacity: 0.7 },
+  chipDot: { width: 10, height: 10, borderRadius: radius.pill, flexShrink: 0 },
+  chipCount: { fontWeight: 500, opacity: 0.8 },
 
-  segmented: {
-    display: 'flex',
-    background: color.surfaceMuted,
-    padding: 2,
-    borderRadius: 10,
-  },
+  segmented: { display: 'flex', background: color.surfaceMuted, padding: 2, borderRadius: radius.md },
   segment: {
     flex: 1,
-    minHeight: 32,
-    padding: '0 6px',
-    borderRadius: 8,
+    minWidth: 0,
+    minHeight: 44,
+    padding: '0 4px',
+    borderRadius: 10,
     background: 'transparent',
     border: 'none',
-    color: color.text,
-    fontWeight: 500,
-    fontSize: 12,
+    color: color.muted,
+    fontWeight: 600,
+    fontSize: size.callout,
     whiteSpace: 'nowrap',
   },
-  segmentActive: {
-    background: 'var(--segment-thumb)',
-    fontWeight: 600,
-    boxShadow: '0 3px 8px rgba(0,0,0,0.12), 0 3px 1px rgba(0,0,0,0.04)',
-  },
+  segmentActive: { background: 'var(--segment-thumb)', color: color.text, boxShadow: '0 1px 3px rgba(16,18,22,0.16)' },
 
-  stepper: {
-    display: 'flex',
-    alignItems: 'center',
-    flexShrink: 0,
-    background: color.surfaceMuted,
-    borderRadius: radius.pill,
-    height: 34,
-  },
+  stepper: { display: 'flex', alignItems: 'center', flexShrink: 0, background: color.surfaceMuted, borderRadius: radius.md },
   stepperButton: {
-    width: 40,
-    height: 34,
+    width: 44,
+    height: 44,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.pill,
     background: 'transparent',
     border: 'none',
     color: color.text,
   },
   stepperOff: { color: color.faint },
-  stepperValue: { minWidth: 22, textAlign: 'center', fontWeight: 600, fontSize: 14 },
+  stepperValue: { minWidth: 24, textAlign: 'center', fontWeight: 700, fontSize: size.body },
 
   button: {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    minHeight: 46,
+    minHeight: 52,
     border: 'none',
-    borderRadius: 13,
+    borderRadius: radius.md,
     padding: '0 20px',
     fontWeight: 600,
-    fontSize: 14,
+    fontSize: size.body,
   },
-  buttonSmall: { minHeight: 36, borderRadius: radius.pill, padding: '0 16px', fontSize: 13 },
+  buttonSmall: { minHeight: 44, padding: '0 16px', fontSize: size.callout },
 
   badge: {
+    ...font.caption,
     display: 'inline-flex',
     alignItems: 'center',
     gap: 5,
-    padding: '3px 9px',
-    borderRadius: radius.pill,
-    fontSize: 11,
-    lineHeight: '14px',
+    padding: '3px 8px',
+    borderRadius: radius.sm,
     fontWeight: 600,
     flexShrink: 0,
     whiteSpace: 'nowrap',
   },
-  badgeDot: { width: 6, height: 6, borderRadius: 3, flexShrink: 0 },
+  packageName: { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' },
+  packageDot: { width: 9, height: 9, borderRadius: radius.pill, flexShrink: 0 },
 
   scrim: {
     position: 'fixed',
@@ -651,30 +652,23 @@ const styles = {
     background: color.surface,
     width: '100%',
     maxWidth: 560,
-    maxHeight: '90vh',
+    maxHeight: 'calc(100% - var(--inset-top) - 24px)',
     display: 'flex',
     flexDirection: 'column',
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     boxShadow: shadow.lg,
-    padding: '6px 20px calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 16px)',
+    padding: '8px 16px calc(var(--inset-bottom) + 16px)',
   },
-  sheetHandle: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    background: 'var(--grabber)',
-    margin: '0 auto 10px',
-    flexShrink: 0,
-  },
+  sheetHandle: { width: 36, height: 4, borderRadius: radius.pill, background: 'var(--grabber)', margin: '0 auto 8px', flexShrink: 0 },
   sheetHead: { display: 'flex', alignItems: 'flex-start', gap: 12 },
-  sheetTitle: { ...font.title3, fontWeight: 700 },
-  sheetSubtitle: { ...font.subhead, marginTop: 4, lineHeight: 1.4 },
+  sheetTitle: { ...font.title2, paddingTop: 10 },
+  sheetSubtitle: { ...font.subhead, marginTop: 2 },
   sheetClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    background: color.surfaceMuted,
+    width: 48,
+    height: 48,
+    marginRight: -12,
+    background: 'none',
     border: 'none',
     color: color.muted,
     display: 'flex',
@@ -682,22 +676,14 @@ const styles = {
     justifyContent: 'center',
     flexShrink: 0,
   },
-  sheetBody: { overflowY: 'auto', marginTop: 16, flex: 1, minHeight: 0 },
+  // The side padding leaves room for a focus ring inside the scroll area.
+  sheetBody: { overflowY: 'auto', margin: '12px -16px 0', padding: '0 16px', flex: 1, minHeight: 0 },
 
-  empty: { textAlign: 'center', padding: '48px 28px', display: 'flex', flexDirection: 'column', alignItems: 'center' },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    background: color.surfaceMuted,
-    color: color.muted,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
+  empty: { textAlign: 'center', padding: '56px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center' },
+  emptyIcon: { color: color.faint, marginBottom: 12 },
   emptyTitle: { ...font.title3 },
-  emptyDetail: { ...font.subhead, marginTop: 6, lineHeight: 1.45, maxWidth: 300 },
+  emptyDetail: { ...font.subhead, marginTop: 4, maxWidth: 300 },
 
-  skeleton: { background: color.surface, borderRadius: radius.lg },
+  skeletonRow: { display: 'flex', alignItems: 'center', gap: 14, minHeight: 68 },
+  skeletonBar: { display: 'block', background: color.surfaceMuted, borderRadius: radius.sm },
 }

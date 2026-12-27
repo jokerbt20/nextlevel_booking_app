@@ -1,33 +1,22 @@
 import BookingForm from '../components/BookingForm'
-import Header, { BarButton } from '../components/Header'
+import Header from '../components/Header'
+import Screen from '../components/Screen'
 import { useBackHandler } from '../lib/backStack'
-import { color } from '../theme'
+import { confirmLeave } from '../lib/unsaved'
 
 /**
- * Creating a booking is a self-contained task, so it is presented modally over
- * whatever you were looking at, with Cancel always in reach — back does the same.
+ * Creating a booking is a self-contained task, so it comes up over whatever you
+ * were looking at. The cross and the back button both leave it, asking first
+ * when something was typed.
  */
 export default function NewBookingScreen({ onCreated, onCancel, initialDate }) {
-  useBackHandler(onCancel)
+  const leave = () => confirmLeave() && onCancel()
+  useBackHandler(leave)
 
   return (
-    <div className="anim-modal" role="dialog" aria-modal="true" aria-label="New booking" style={styles.modal}>
-      <Header
-        title="New Booking"
-        large={false}
-        left={<BarButton onClick={onCancel}>Cancel</BarButton>}
-      />
+    <Screen kind="modal" level={3} label="New booking">
+      <Header title="New booking" onClose={leave} />
       <BookingForm initialDate={initialDate} onSaved={onCreated} />
-    </div>
+    </Screen>
   )
-}
-
-const styles = {
-  modal: {
-    position: 'fixed',
-    inset: 0,
-    zIndex: 60,
-    background: color.bg,
-    overflowY: 'auto',
-  },
 }

@@ -1,183 +1,137 @@
 import { useState } from 'react'
 import { formatCurrency, formatPercent } from '../utils/format'
-import { color } from '../theme'
-import Icon from './Icon'
+import { color, font, radius, size } from '../theme'
 import MonthDetailSheet from './MonthDetailSheet'
-import { Badge } from './ui'
+import { Button } from './ui'
 
 /**
  * Twelve months of trading as one row per month: cost and profit stacked to the
  * month's revenue, every row on the same scale.
  *
- * Rows rather than columns because a phone is tall and narrow — vertical bars
- * here would need rotated month labels, and rotated labels are the thing you
- * squint at. Cost and profit share one axis (both are MKD), so the stack is
- * honest; there is deliberately no second scale anywhere on this screen.
+ * Rows rather than columns because a phone is tall and narrow. Cost and profit
+ * share one axis (both are MKD), so the stack is honest; there is deliberately
+ * no second scale anywhere on this screen. Profit is the same green as every
+ * other profit in the app, cost is neutral, and a loss is red and says "Loss".
  *
- * Future months are pipeline, not earnings. They are drawn hatched and badged
+ * Future months are pipeline, not earnings. They are drawn hatched and called
  * "planned" so they can never be misread as money already made.
  */
+const HATCH = 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg) 55%, transparent) 0 3px, transparent 3px 6px)'
 
-// Categorical slots 1 and 2 of the validated palette (worst-pair CVD ΔE 24.7,
-// normal-vision ΔE 33.6, both ≥ 3:1 on white). Loss uses the reserved critical
-// status colour and always ships with a label, never colour alone.
-const SERIES = {
-  cost: 'var(--series-1)',
-  profit: 'var(--series-2)',
-  loss: color.danger,
-}
-
-const HATCH = `repeating-linear-gradient(135deg, rgba(255,255,255,0.55) 0 3px, transparent 3px 6px)`
+const isEmpty = (m) => !m.events && !m.unconfirmedEvents && !m.revenue && !m.totalCost
 
 export default function MonthlyBars({ months }) {
   // The month whose detail sheet is open. Every month opens, planned ones too:
   // their bills are already known even when the parties have not happened.
   const [open, setOpen] = useState(null)
+  const [showEmpty, setShowEmpty] = useState(false)
 
-  const rows = months ?? []
-  if (rows.length === 0) return null
+  const all = months ?? []
+  if (all.length === 0) return null
+  const empty = all.filter(isEmpty).length
+  // With nothing but empty months there is nothing to fold them behind.
+  const rows = showEmpty || empty === all.length ? all : all.filter((m) => !isEmpty(m))
 
   // One scale for every row, so bar lengths are comparable down the column.
-  const max = Math.max(...rows.map((m) => Math.max(m.revenue, m.totalCost)), 1)
+  const max = Math.max(...all.map((m) => Math.max(m.revenue, m.totalCost)), 1)
 
   return (
     <div>
       <div style={styles.legend}>
-        <LegendItem swatch={SERIES.cost} label="Cost" />
-        <LegendItem swatch={SERIES.profit} label="Profit" />
-        <LegendItem hatched label="Planned" />
+        <LegendItem fill="var(--chart-cost)" label="Cost" />
+        <LegendItem fill="var(--chart-profit)" label="Profit" />
+        <LegendItem fill={color.muted} hatched label="Planned" />
       </div>
 
-      <div style={styles.rows}>
-        {rows.map((m, idx) => {
-          const key = `${m.year}-${m.month}`
+      <div className="cell-list bleed">
+        {rows.map((m) => {
           const isLoss = m.profit < 0
+          const hatch = m.isFuture ? HATCH : undefined
           const costPct = (Math.min(m.totalCost, max) / max) * 100
           const profitPct = isLoss ? 0 : (Math.max(0, m.profit) / max) * 100
-
           return (
-            <div key={key}>
-              <button
-                style={styles.row}
-                onClick={() => setOpen(m)}
-                aria-label={`${m.label}: open the month`}
-              >
-                <div style={styles.rowHead}>
-                  <span style={styles.month}>
-                    {m.label}
-                    {m.isFuture && (
-                      <Badge tone="slate" style={{ marginLeft: 8, fontSize: 10 }}>
-                        planned
-                      </Badge>
-                    )}
-                  </span>
-                  <span style={{ ...styles.revenue, color: isLoss ? color.danger : color.text }}>
-                    {formatCurrency(m.revenue)}
-                    <Icon name="chevronRight" size={13} strokeWidth={2.6} style={{ color: color.faint, marginLeft: 4, verticalAlign: '-2px' }} />
-                  </span>
-                </div>
-
-                <div style={styles.track}>
-                  <div className="anim-grow" style={{ display: 'flex', width: '100%', height: '100%', animationDelay: `${idx * 60}ms` }}>
-                  {costPct > 0 && (
-                    <span
-                      style={{
-                        ...styles.seg,
-                        width: `${costPct}%`,
-                        background: isLoss ? SERIES.loss : SERIES.cost,
-                        backgroundImage: m.isFuture ? HATCH : undefined,
-                        borderTopLeftRadius: 4,
-                        borderBottomLeftRadius: 4,
-                        // A 2px surface gap keeps the two fills from reading as one.
-                        marginRight: profitPct > 0 ? 2 : 0,
-                        borderTopRightRadius: profitPct > 0 ? 0 : 4,
-                        borderBottomRightRadius: profitPct > 0 ? 0 : 4,
-                      }}
-                    />
-                  )}
-                  {profitPct > 0 && (
-                    <span
-                      style={{
-                        ...styles.seg,
-                        width: `${profitPct}%`,
-                        background: SERIES.profit,
-                        backgroundImage: m.isFuture ? HATCH : undefined,
-                        borderTopRightRadius: 4,
-                        borderBottomRightRadius: 4,
-                        borderTopLeftRadius: costPct > 0 ? 0 : 4,
-                        borderBottomLeftRadius: costPct > 0 ? 0 : 4,
-                      }}
-                    />
-                  )}
-                  </div>
-                </div>
-
-                <div style={styles.rowFoot}>
-                  <span style={styles.foot}>
-                    {m.events} {m.events === 1 ? 'party' : 'parties'}
-                    {m.unconfirmedEvents > 0 ? ` · ${m.unconfirmedEvents} unconfirmed` : ''}
-                  </span>
-                  <span style={styles.foot}>
-                    {isLoss ? 'Loss · ' : ''}
-                    {formatCurrency(m.profit)} · {formatPercent(m.marginPercent)}
-                  </span>
-                </div>
-              </button>
-
-            </div>
+            <button
+              key={`${m.year}-${m.month}`}
+              type="button"
+              className="cell-button"
+              style={styles.row}
+              onClick={() => setOpen(m)}
+              aria-label={`${m.label}: open the month`}
+            >
+              <span style={styles.line}>
+                <span style={font.headline}>
+                  {m.label}
+                  {m.isFuture && <span style={styles.planned}> planned</span>}
+                </span>
+                <span style={{ ...font.headline, whiteSpace: 'nowrap' }}>{formatCurrency(m.revenue)}</span>
+              </span>
+              <span style={styles.track}>
+                {costPct > 0 && (
+                  <span
+                    style={{
+                      ...styles.seg,
+                      width: `${costPct}%`,
+                      backgroundColor: isLoss ? color.danger : 'var(--chart-cost)',
+                      backgroundImage: hatch,
+                    }}
+                  />
+                )}
+                {profitPct > 0 && (
+                  <span style={{ ...styles.seg, width: `${profitPct}%`, backgroundColor: 'var(--chart-profit)', backgroundImage: hatch }} />
+                )}
+              </span>
+              <span style={styles.line}>
+                <span style={font.footnote}>
+                  {m.events} {m.events === 1 ? 'party' : 'parties'}
+                  {m.unconfirmedEvents > 0 ? `, ${m.unconfirmedEvents} unconfirmed` : ''}
+                </span>
+                <span style={{ ...font.footnote, color: isLoss ? color.danger : color.muted }}>
+                  {isLoss ? 'Loss' : 'Profit'} {formatCurrency(m.profit)} ({formatPercent(m.marginPercent)})
+                </span>
+              </span>
+            </button>
           )
         })}
       </div>
+
+      {empty > 0 && empty < all.length && (
+        <Button variant="ghost" size="small" full onClick={() => setShowEmpty((v) => !v)}>
+          {showEmpty ? 'Hide months with no parties' : `Show ${empty} ${empty === 1 ? 'month' : 'months'} with no parties`}
+        </Button>
+      )}
 
       {open && <MonthDetailSheet month={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
 
-function LegendItem({ swatch, hatched, label }) {
+function LegendItem({ fill, hatched, label }) {
   return (
     <span style={styles.legendItem}>
-      <span
-        style={{
-          ...styles.swatch,
-          background: swatch ?? color.faint,
-          backgroundImage: hatched ? HATCH : undefined,
-        }}
-      />
+      <span style={{ ...styles.swatch, backgroundColor: fill, backgroundImage: hatched ? HATCH : undefined }} />
       {label}
     </span>
   )
 }
 
 const styles = {
-  legend: { display: 'flex', gap: 14, marginBottom: 14, flexWrap: 'wrap' },
-  legendItem: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: color.muted },
-  swatch: { width: 11, height: 11, borderRadius: 3, display: 'inline-block' },
-
-  rows: { display: 'flex', flexDirection: 'column', gap: 14 },
+  legend: { display: 'flex', gap: 16, marginBottom: 4, flexWrap: 'wrap' },
+  legendItem: { display: 'flex', alignItems: 'center', gap: 6, ...font.footnote },
+  swatch: { width: 12, height: 12, borderRadius: 3 },
   row: {
-    display: 'block',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
     width: '100%',
+    padding: '12px 16px',
     textAlign: 'left',
     background: 'transparent',
     border: 'none',
-    padding: 0,
+    color: color.text,
   },
-  rowHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
-  month: { fontSize: 13, fontWeight: 600, color: color.text },
-  revenue: { fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center' },
-
-  track: {
-    display: 'flex',
-    height: 10,
-    background: color.surfaceMuted,
-    borderRadius: 5,
-    marginTop: 7,
-    overflow: 'hidden',
-  },
-  seg: { display: 'block', height: '100%' },
-
-  rowFoot: { display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 6 },
-  foot: { fontSize: 11, color: color.muted },
-
+  line: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  planned: { fontSize: size.small, fontWeight: 400, color: color.muted },
+  // A gap between the two fills keeps them from reading as one.
+  track: { display: 'flex', gap: 2, height: 8, background: 'var(--track)', borderRadius: radius.pill, overflow: 'hidden' },
+  seg: { display: 'block', height: '100%', flexShrink: 0 },
 }
