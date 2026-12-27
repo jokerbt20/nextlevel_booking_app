@@ -406,7 +406,7 @@ function PersonRow({ p, slip, hasPayroll, onClick }) {
             </span>
             {extras.map((e) => (
               <span key={e.key}>
-                <b style={{ color: e.hue }}>{e.count}</b> {e.label.toLowerCase()} × {e.rate}
+                <b style={{ color: e.hue }}>{e.count}</b> {e.key === 'regular' ? 'regular' : e.label} × {e.rate}
               </span>
             ))}
           </span>
