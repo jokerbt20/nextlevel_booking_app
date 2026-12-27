@@ -95,7 +95,7 @@ export default function CrewSheet({ bookingId, title, assignments, staff: given,
                 </span>
                 {current?.isOnTimeOff && <Badge tone="danger">Day off</Badge>}
                 {current?.selfAssigned && <Badge tone="slate">Took it</Badge>}
-                <span style={{ ...styles.check, ...(on ? styles.checkOn : {}) }}>
+                <span key={String(on)} className={on ? 'pop' : undefined} style={{ ...styles.check, ...(on ? styles.checkOn : {}) }}>
                   {on && <Icon name="check" size={14} strokeWidth={3} />}
                 </span>
               </button>
@@ -133,5 +133,5 @@ const styles = {
     justifyContent: 'center',
     color: color.onPrimary,
   },
-  checkOn: { background: color.primary, boxShadow: 'none' },
+  checkOn: { background: color.cta, boxShadow: 'none' },
 }

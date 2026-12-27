@@ -10,9 +10,9 @@ staffs parties and watches the money, often one-handed during a party. Operators
 bookings. Animators see their own shifts, in Macedonian.
 
 So: facts first, one obvious next action, nothing decorative that competes with a name, a
-time or an amount.
+time or an amount. The look is black, modern and Apple-inspired, at the owner's request.
 
-Dials: **expression 4/10, motion 3/10, density 6/10.** Android first; React 18 in Capacitor.
+Dials: **expression 6/10, motion 6/10, density 6/10.** Android first; React 18 in Capacitor.
 
 ## Nav Read
 
@@ -44,38 +44,42 @@ Reports   Money | Parties | Stock | Products
 
 | What | File |
 |---|---|
-| Colour values, light and dark | `src/styles.css` |
+| Colour values, glass, party light, motion | `src/styles.css` |
 | Token names, type scale, radius, `inkOn()` | `src/theme.js` |
 | Shared parts (rows, fields, chips, sheets, states) | `src/components/ui.jsx` |
 | Overlay screens | `src/components/Screen.jsx` |
+| Closing animations | `src/lib/exit.js` |
 | Short messages | `src/lib/toast.js`, `src/components/Toaster.jsx` |
 | Unsaved-change guard | `src/lib/unsaved.js` |
 
 ## Decisions
 
 ### Colour
-- **One accent, blue** (`#0b63ce`, dark `#7db4ff`): things you can tap and the current tab.
+- **Always black**, whatever the phone's light or dark setting. Status bar icons stay light.
+- Depth comes from lighter greys: page `#000`, card `#151517`, sheet `#1c1c1e`.
+- **Main buttons are white.** Blue `#6cb2ff` is only for links and small navigation controls.
 - **Three statuses.** Green is settled, orange needs someone to act, red is wrong or final.
-- **Package and staff colours belong to the owner.** They appear as a bar, a dot, an avatar
-  or a pale wash. When text sits on one, `inkOn()` picks black or white by contrast.
-- Black (white in dark mode) marks the selected filter, so selection never looks like status.
-- No gradients. Profit is green everywhere. Unconfirmed parties have a striped bar, so the
-  difference does not depend on colour alone.
+- **Package and staff colours belong to the owner.** `inkOn()` picks black or white text on them.
+- **Party light** is the one signature: a slow glow in the package colour, only on the party
+  that is on now or next and at the top of a booking. Nowhere else.
+- Unconfirmed parties have a striped bar, so the difference does not depend on colour alone.
 - Text tokens are at least 4.5:1. `faint` is for decoration only.
 
 ### Type and space
-- System font, seven sizes: 12, 13, 14, 15, 17, 22, 32. Nothing outside them.
-- One 32px figure per report. Figures use equal-width digits so columns line up.
-- 16px screen margin. Radius 8, 12, 16 or pill.
-- A number never wraps away from what it counts.
+- Inter, bundled with the app (Latin and Cyrillic). Sizes 12, 13, 14, 16, 19, 28, 40, plus 30
+  for the title of a tab.
+- Figures use equal-width digits so columns line up. A number stays with what it counts.
+- 16px screen margin. Radius 9, 14, 22, 30 or pill.
 
 ### Surfaces
-- Plain page, sections split by hairlines. Cards are not the default container.
-- A tinted panel means one of two things: this party matters now, or this needs attention.
-- Only sheets and overlays cast a shadow. Icons are plain, with no coloured tiles.
+- Rows sit in rounded groups on the black page. A tinted panel or a lone switch is not put
+  inside another card.
+- **Glass is only for floating controls**: tab bar, header buttons, back and close. Content is
+  never glass.
+- The tab bar floats, and content fades to black behind it and behind the header.
 
 ### Screens
-- **Header:** title and actions share one row. The line below it appears only after scrolling.
+- **Header:** title and actions share one row. The large title shrinks as you scroll.
 - **Booking row:** time, colour bar, name, package and size, then price and at most the
   states that need reading. Finished parties show no state.
 - **Booking:** who and when, call and message, what needs doing, status, jobs, then details.
@@ -93,8 +97,14 @@ Reports   Money | Parties | Stock | Products
 
 ### Touch and motion
 - Touch targets are at least 44px.
-- Motion only explains where something came from. Numbers never count up.
-- The phone's reduced-motion setting is honoured.
+- A booking slides in from the right and out again; the page behind moves aside. Forms and
+  sheets rise from the bottom and the page behind steps back.
+- Closing plays on a lifeless copy of the screen (`useExit`), so the real one is gone at once
+  and nothing can be tapped twice.
+- Sheets close by dragging down; a short pull springs back.
+- The selected pill slides in switches and in the tab bar. Lists rise in when a tab opens.
+- Messages drop from the top.
+- Numbers never count up. With reduced motion on, movement becomes a fade or nothing.
 
 ### Words
 - Short and plain; the owner's own terms (parties, girls, needs call).

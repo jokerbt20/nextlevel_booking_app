@@ -1,14 +1,15 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackHandler } from '../lib/backStack'
-import { color, font, inkOn, radius, shadow, size } from '../theme'
+import { reducedMotion, useExit } from '../lib/exit'
+import { color, font, inkOn, radius, size } from '../theme'
 import Icon from './Icon'
 
 /* ── Structure ─────────────────────────────────────────────────────────────── */
 
 /**
- * A titled block of the page. Blocks are split by a hairline, not boxed: the
- * page itself is the surface, so nothing is nested inside a card.
+ * A titled group: the title sits on the page, its rows in one rounded card. A
+ * card never holds another card.
  */
 export function Section({ title, action, footer, children, style }) {
   return (
@@ -16,7 +17,7 @@ export function Section({ title, action, footer, children, style }) {
       {(title || action) && (
         <div style={styles.sectionHead}>
           <h2 style={styles.sectionTitle}>{title}</h2>
-          {action}
+          {action && <div style={styles.sectionAction}>{action}</div>}
         </div>
       )}
       <div className="section-body" style={style}>
@@ -110,7 +111,7 @@ export function MonthBar({ label, hint, onPrev, onNext, onLabel, labelDisabled, 
 export function Callout({ tone = 'warning', icon = 'exclamation', children, style, ...rest }) {
   const [ink, wash] = TONES[tone]
   return (
-    <div style={{ ...styles.callout, background: wash, ...style }} {...rest}>
+    <div data-callout="" style={{ ...styles.callout, background: wash, ...style }} {...rest}>
       {icon && <Icon name={icon} size={20} strokeWidth={2} style={{ color: ink, marginTop: 1 }} />}
       <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
     </div>
@@ -228,12 +229,14 @@ export function ChipRow({ children, style }) {
 /** Chips on one line that scrolls sideways, always keeping the chosen one in view. */
 export function ChipScroller({ label, value, children }) {
   const row = useRef(null)
+  const seen = useRef(false)
   useEffect(() => {
     const el = row.current
     const on = el?.querySelector('[aria-checked="true"], [aria-pressed="true"]')
     if (!on) return
     const target = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
-    el.scrollTo({ left: Math.max(0, target) })
+    el.scrollTo({ left: Math.max(0, target), behavior: seen.current && !reducedMotion() ? 'smooth' : 'auto' })
+    seen.current = true
   }, [value])
   return (
     <div ref={row} className="no-scrollbar bleed" style={styles.chipScroller} role="radiogroup" aria-label={label}>
@@ -244,8 +247,16 @@ export function ChipScroller({ label, value, children }) {
 
 /** Two to four views of the same thing. */
 export function Segmented({ options, value, onChange, style }) {
+  const index = options.findIndex((o) => o.key === value)
   return (
     <div role="tablist" style={{ ...styles.segmented, ...style }}>
+      {index >= 0 && (
+        <span
+          className="thumb"
+          aria-hidden="true"
+          style={{ ...styles.segmentThumb, width: `calc((100% - 6px) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+        />
+      )}
       {options.map((o) => {
         const active = o.key === value
         return (
@@ -255,7 +266,7 @@ export function Segmented({ options, value, onChange, style }) {
             role="tab"
             aria-selected={active}
             onClick={() => onChange(o.key)}
-            style={{ ...styles.segment, ...(active ? styles.segmentActive : {}) }}
+            style={{ ...styles.segment, ...(active ? { color: color.text } : {}) }}
           >
             {o.label}
           </button>
@@ -285,7 +296,7 @@ export function Stepper({ value, onChange, min = 0, max = Infinity, readOnly }) 
         aria-live="polite"
         style={{ ...styles.stepperValue, color: value > 0 ? color.text : color.faint }}
       >
-        {value}
+        <span key={value} className="tick">{value}</span>
       </span>
       <button
         type="button"
@@ -303,8 +314,8 @@ export function Stepper({ value, onChange, min = 0, max = Infinity, readOnly }) 
 // One filled style, for the one most likely action. Everything else is tinted
 // or plain, so a screen never has two buttons shouting at once.
 const BUTTON_VARIANT = {
-  primary: { background: color.primary, color: color.onPrimary },
-  tinted: { background: color.primarySoft, color: color.primaryDark },
+  primary: { background: color.cta, color: color.onPrimary },
+  tinted: { background: color.surfaceMuted, color: color.text },
   success: { background: color.successSoft, color: color.success },
   danger: { background: color.dangerSoft, color: color.danger },
   neutral: { background: color.surfaceMuted, color: color.text },
@@ -370,18 +381,23 @@ export function PackageName({ name, accent, style }) {
  */
 export function Sheet({ title, subtitle, onClose, children, footer }) {
   useBackHandler(onClose)
+  const scrim = useRef(null)
+  const panel = useRef(null)
+  useExit(scrim, 'sheet')
+  const drag = useDragToClose(panel, onClose)
   return createPortal(
-    <div className="anim-scrim" style={styles.scrim} onClick={onClose}>
+    <div ref={scrim} className="scrim anim-scrim" style={styles.scrim} onClick={onClose}>
       <div
-        className="anim-sheet"
+        ref={panel}
+        className="sheet anim-sheet"
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : undefined}
         style={styles.sheet}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={styles.sheetHandle} />
-        <div style={styles.sheetHead}>
+        <div style={styles.sheetHead} {...drag}>
+          <span style={styles.sheetHandle} aria-hidden="true" />
           <div style={{ flex: 1, minWidth: 0 }}>
             {title && <p style={styles.sheetTitle}>{title}</p>}
             {subtitle && <p style={styles.sheetSubtitle}>{subtitle}</p>}
@@ -396,6 +412,41 @@ export function Sheet({ title, subtitle, onClose, children, footer }) {
     </div>,
     document.body,
   )
+}
+
+/** Pull the top of a sheet down to put it away. A short pull springs back. */
+function useDragToClose(panel, onClose) {
+  const from = useRef(null)
+  const move = (y) => {
+    panel.current.style.transform = y > 0 ? `translateY(${y}px)` : ''
+  }
+  const end = (e) => {
+    if (!from.current) return
+    const y = e.clientY - from.current.y
+    const speed = y / Math.max(1, e.timeStamp - from.current.t)
+    from.current = null
+    const el = panel.current
+    const settle = () => {
+      el.style.transition = 'transform 0.32s var(--ease-drawer)'
+      el.style.transform = ''
+    }
+    if (e.type === 'pointerup' && (y > 120 || (y > 24 && speed > 0.5))) {
+      onClose()
+      // A sheet that chose to stay open comes back up.
+      setTimeout(settle, 60)
+    } else settle()
+  }
+  return {
+    onPointerDown: (e) => {
+      if (e.target.closest('button')) return
+      from.current = { y: e.clientY, t: e.timeStamp }
+      panel.current.style.transition = 'none'
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove: (e) => from.current && move(e.clientY - from.current.y),
+    onPointerUp: end,
+    onPointerCancel: end,
+  }
 }
 
 /* ── Feedback ──────────────────────────────────────────────────────────────── */
@@ -449,9 +500,10 @@ export function SkeletonList({ count = 4 }) {
 }
 
 const styles = {
-  sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28, marginBottom: 8 },
+  sectionHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28, margin: '0 4px 8px' },
   sectionTitle: { ...font.title3 },
-  sectionFooter: { ...font.footnote, paddingTop: 8 },
+  sectionAction: { flexShrink: 0, whiteSpace: 'nowrap' },
+  sectionFooter: { ...font.footnote, padding: '8px 4px 0' },
 
   row: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, padding: '12px 0' },
   rowLabel: { ...font.body, color: color.muted, flexShrink: 0 },
@@ -463,7 +515,7 @@ const styles = {
     alignItems: 'center',
     gap: 14,
     width: 'calc(100% + 32px)',
-    minHeight: 56,
+    minHeight: 58,
     padding: '8px 16px',
     background: 'transparent',
     border: 'none',
@@ -514,7 +566,7 @@ const styles = {
     justifyContent: 'center',
   },
 
-  callout: { display: 'flex', gap: 12, padding: 16, borderRadius: radius.md },
+  callout: { display: 'flex', gap: 12, padding: 16, borderRadius: radius.lg },
   inlineError: { ...font.subhead, color: color.danger, background: color.dangerSoft, borderRadius: radius.md, padding: '12px 14px' },
 
   label: { ...font.overline, display: 'block', marginBottom: 6 },
@@ -540,7 +592,7 @@ const styles = {
     background: color.surfaceMuted,
     color: color.text,
     border: 'none',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     padding: '8px 48px 8px 42px',
     fontSize: size.body,
     WebkitAppearance: 'none',
@@ -581,13 +633,15 @@ const styles = {
   chipDot: { width: 10, height: 10, borderRadius: radius.pill, flexShrink: 0 },
   chipCount: { fontWeight: 500, opacity: 0.8 },
 
-  segmented: { display: 'flex', background: color.surfaceMuted, padding: 2, borderRadius: radius.md },
+  segmented: { position: 'relative', display: 'flex', background: color.surfaceMuted, padding: 3, borderRadius: radius.pill },
+  segmentThumb: { position: 'absolute', top: 3, bottom: 3, left: 3, borderRadius: radius.pill, background: 'var(--segment-thumb)', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)' },
   segment: {
+    position: 'relative',
     flex: 1,
     minWidth: 0,
     minHeight: 44,
-    padding: '0 4px',
-    borderRadius: 10,
+    padding: '0 2px',
+    borderRadius: radius.pill,
     background: 'transparent',
     border: 'none',
     color: color.muted,
@@ -595,9 +649,8 @@ const styles = {
     fontSize: size.callout,
     whiteSpace: 'nowrap',
   },
-  segmentActive: { background: 'var(--segment-thumb)', color: color.text, boxShadow: '0 1px 3px rgba(16,18,22,0.16)' },
 
-  stepper: { display: 'flex', alignItems: 'center', flexShrink: 0, background: color.surfaceMuted, borderRadius: radius.md },
+  stepper: { display: 'flex', alignItems: 'center', flexShrink: 0, background: color.surfaceMuted, borderRadius: radius.pill },
   stepperButton: {
     width: 44,
     height: 44,
@@ -618,7 +671,7 @@ const styles = {
     gap: 8,
     minHeight: 52,
     border: 'none',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     padding: '0 20px',
     fontWeight: 600,
     fontSize: size.body,
@@ -657,20 +710,20 @@ const styles = {
     flexDirection: 'column',
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    boxShadow: shadow.lg,
-    padding: '8px 16px calc(var(--inset-bottom) + 16px)',
+    padding: '0 16px calc(var(--inset-bottom) + 16px)',
   },
-  sheetHandle: { width: 36, height: 4, borderRadius: radius.pill, background: 'var(--grabber)', margin: '0 auto 8px', flexShrink: 0 },
-  sheetHead: { display: 'flex', alignItems: 'flex-start', gap: 12 },
-  sheetTitle: { ...font.title2, paddingTop: 10 },
+  sheetHandle: { position: 'absolute', top: 8, left: '50%', marginLeft: -19, width: 38, height: 5, borderRadius: radius.pill, background: 'var(--grabber)' },
+  // Nothing else uses this area, so a drag here can only mean the sheet.
+  sheetHead: { position: 'relative', display: 'flex', alignItems: 'flex-start', gap: 12, margin: '0 -16px', padding: '20px 16px 0', touchAction: 'none', flexShrink: 0 },
+  sheetTitle: { ...font.title2, fontSize: 22, lineHeight: '28px', paddingTop: 6 },
   sheetSubtitle: { ...font.subhead, marginTop: 2 },
   sheetClose: {
-    width: 48,
-    height: 48,
-    marginRight: -12,
-    background: 'none',
+    width: 44,
+    height: 44,
+    background: color.surfaceMuted,
     border: 'none',
-    color: color.muted,
+    borderRadius: radius.pill,
+    color: color.text,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

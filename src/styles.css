@@ -1,95 +1,76 @@
 /*
- * Global layer: the colour system, and the few things inline styles cannot
- * express (pressed, focus, animation, list rhythm). See MOBILE-DESIGN.md.
+ * Global layer: the colour system, materials, and motion. See MOBILE-DESIGN.md.
+ *
+ * The app is always black. Depth comes from lighter surfaces, not from shadows:
+ * page < card < sheet. Fills are translucent so one token works on all three.
  */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  /* One cool grey ramp. */
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --fill: #f1f2f4;
-  --fill-strong: #e2e4e8;
-  --separator: #e3e5e9;
-  --label: #16181d;
-  --label-2: #5c626e; /* 6.1:1 on the page, 5.5:1 on a fill */
-  --label-3: #8a909c; /* decoration only */
-  --placeholder: #6b717d; /* 4.9:1 */
+  --bg: #000000;
+  --card: #151517;
+  --surface: #1c1c1e; /* sheets: one step nearer than a card */
+  --fill: rgba(120, 120, 128, 0.24);
+  --fill-strong: rgba(120, 120, 128, 0.38);
+  --separator: rgba(255, 255, 255, 0.09);
+  --label: #f5f5f7;
+  --label-2: #a6a6ad;
+  --label-3: #6e6e76; /* decoration only */
+  --placeholder: #9d9da5;
 
-  /* One accent. */
-  --accent: #0b63ce;
-  --accent-ink: #0b56b3;
-  --accent-soft: #e6effb;
-  --on-tint: #ffffff;
+  /* Main actions are white. Blue is only for things that navigate or link. */
+  --cta: #ffffff;
+  --accent: #6cb2ff;
+  --accent-ink: #8cc3ff;
+  --accent-soft: rgba(84, 160, 255, 0.17);
+  --on-tint: #000000;
 
-  /* Three statuses. */
-  --green: #1b7a3d;
-  --green-soft: #e7f4ea;
-  --orange: #a04600;
-  --orange-soft: #fdf0e3;
-  --red: #c21020;
-  --red-soft: #fdebec;
+  --green: #3ddc67;
+  --green-soft: rgba(48, 209, 88, 0.15);
+  --orange: #ffb340;
+  --orange-soft: rgba(255, 159, 10, 0.15);
+  --red: #ff7a72;
+  --red-soft: rgba(255, 69, 58, 0.17);
 
-  --segment-thumb: #ffffff;
-  --chart-cost: #8a909c;
-  --chart-profit: #1b7a3d;
-  --track: #e8eaed;
-  --scrim: rgba(16, 18, 22, 0.42);
-  --grabber: #c9cdd4;
-  --shadow-lg: 0 -4px 32px rgba(16, 18, 22, 0.14);
-  /* How much of a package colour goes into the panel behind a party. */
-  --package-wash: 14%;
+  --segment-thumb: #55555c;
+  --chart-cost: #7c7c85;
+  --chart-profit: #3ddc67;
+  --track: rgba(120, 120, 128, 0.26);
+  --scrim: rgba(0, 0, 0, 0.55);
+  --grabber: rgba(235, 235, 245, 0.32);
+
+  /* Glass: only on what floats over content (top buttons, tab bar, messages). */
+  --glass: rgba(44, 44, 48, 0.66);
+  --glass-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.13);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101216;
-    --surface: #191c21;
-    --fill: #23272e;
-    --fill-strong: #323741;
-    --separator: #2a2e36;
-    --label: #f1f3f6;
-    --label-2: #a4abb7;
-    --label-3: #6d7480;
-    --placeholder: #969dab;
-    --accent: #7db4ff;
-    --accent-ink: #a3caff;
-    --accent-soft: #1b2b42;
-    --on-tint: #101216;
-    --green: #6fd38f;
-    --green-soft: #16291d;
-    --orange: #ffb574;
-    --orange-soft: #33230f;
-    --red: #ff9a94;
-    --red-soft: #361a1b;
-    --segment-thumb: #3d434e;
-    --chart-cost: #6d7480;
-    --chart-profit: #6fd38f;
-    --track: #23272e;
-    --scrim: rgba(0, 0, 0, 0.6);
-    --grabber: #4a505c;
-    --shadow-lg: 0 -4px 32px rgba(0, 0, 0, 0.5);
-    --package-wash: 22%;
-  }
-}
-
 @media (prefers-contrast: more) {
-  :root { --label-2: var(--label); --separator: var(--label-3); }
+  :root { --label-2: var(--label); --separator: var(--label-3); --glass: #2c2c30; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: #2c2c30; }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { width: 100%; height: 100%; }
+html, body { background: #000; }
+body { overflow: hidden; }
 
 body {
-  background: var(--bg);
   color: var(--label);
-  font-family: system-ui, Roboto, 'Segoe UI', sans-serif;
-  font-size: 15px;
+  font-family: 'Inter Variable', system-ui, Roboto, sans-serif;
+  font-size: 16px;
   line-height: 1.35;
+  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -97,68 +78,172 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-input, textarea, select, button { font: inherit; color: inherit; }
+input, textarea, select, button { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; }
 a { color: var(--accent); text-decoration: none; }
 
 /* ── Pressed & focus ──────────────────────────────────────────────────────── */
 
-button, .pressable { transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.16s ease, opacity 0.16s ease; }
-button:not(:disabled):active { opacity: 0.6; transition-duration: 0s; }
-.pressable:not(:disabled):active { opacity: 1; transform: scale(0.97); }
+button, .pressable { transition: transform 0.24s var(--ease-out), background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease; }
+button:not(:disabled):active { opacity: 0.55; transition-duration: 0.06s; }
+.pressable:not(:disabled):active { opacity: 1; transform: scale(0.965); transition-duration: 0.12s; }
 .cell-button:not(:disabled):active { opacity: 1; background-color: var(--fill) !important; }
 
 :focus { outline: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 
 input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
 /* The ring is drawn inside the field, so no parent can clip it. */
+.field { transition: box-shadow 0.2s ease, background-color 0.2s ease; }
 .field:focus, .field:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; }
 input::-webkit-date-and-time-value { text-align: left; }
 input[type='search']::-webkit-search-cancel-button { display: none; }
-@media (prefers-color-scheme: dark) {
-  input::-webkit-calendar-picker-indicator { filter: invert(1); }
-}
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* ── Lists ────────────────────────────────────────────────────────────────
- * The app is a ledger: flat rows on the page, split by hairlines. Rows bleed to
- * the screen edge so a press lights up the whole line.
+/* ── Grouped cards ────────────────────────────────────────────────────────
+ * Rows live in rounded groups with inset hairlines. A `bleed` list has rows that
+ * carry their own side padding, so a press lights the row edge to edge.
  */
 
-.section + .section { border-top: 1px solid var(--separator); padding-top: 20px; }
+.section-body, .cell-list, .card { background: var(--card); border-radius: 22px; }
+.section-body { padding: 16px; overflow: hidden; }
 .section-body > * + * { margin-top: 12px; }
+.section-body:has(> .ios-row:first-child) { padding-top: 2px; }
+.section-body:has(> .ios-row:last-child) { padding-bottom: 2px; }
+.section-body:has(> .cell-button.ios-row:first-child) { padding-top: 0; }
+.section-body:has(> .cell-button.ios-row:last-child) { padding-bottom: 0; }
+/* A tinted panel or a lone switch is already a shape of its own. */
+.section-body:has(> [data-callout]:first-child), .section-body:has(> [role='tablist']:only-child) { background: none; padding: 0; border-radius: 0; }
+
+.cell-list { padding: 2px 16px; overflow: hidden; }
+.cell-list.bleed { padding: 0; }
 /* !important: rows are often buttons, whose inline style clears all borders. */
 .section-body > .ios-row + .ios-row { margin-top: 0; border-top: 1px solid var(--separator) !important; }
 .cell-list > * + * { border-top: 1px solid var(--separator) !important; }
+
 .bleed { margin-left: -16px; margin-right: -16px; }
+.cell-list.bleed { margin-left: 0; margin-right: 0; }
+
+/* Already inside a card or a sheet: no second box. */
+.section-body .cell-list, .sheet .cell-list { background: none; border-radius: 0; padding: 0; }
+.section-body .cell-list.bleed, .sheet .cell-list.bleed { margin-left: -16px; margin-right: -16px; }
 
 /* Long lists: days off screen are not laid out until they are near. */
 .lazy { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 
+/* ── Glass ────────────────────────────────────────────────────────────────── */
+
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: var(--glass-edge);
+}
+
+/* Content fades out under the bars instead of being cut by a line. */
+.edge-top::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -20px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(#000 62%, rgba(0, 0, 0, 0.8) 78%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.edge-top[data-scrolled='true']::before { opacity: 1; }
+.edge-top h1 { transform-origin: 0 50%; transition: transform 0.28s var(--ease-out); }
+.edge-top[data-scrolled='true'] h1[data-root] { transform: scale(0.66); }
+
+/* ── Party light ──────────────────────────────────────────────────────────
+ * The one signature: the party in focus is lit in its package colour, like the
+ * room it happens in. --glow is the colour the owner chose.
+ */
+
+.party-light { position: relative; isolation: isolate; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glow) 26%, transparent); }
+.party-light::before, .party-light::after { content: ''; position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; }
+.party-light::before {
+  width: 110%; aspect-ratio: 1; right: -45%; top: -75%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 44%, transparent), transparent);
+  animation: drift-a 11s ease-in-out infinite alternate;
+}
+.party-light::after {
+  width: 90%; aspect-ratio: 1; left: -45%; bottom: -95%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 32%, transparent), transparent);
+  animation: drift-b 14s ease-in-out infinite alternate;
+}
+@keyframes drift-a { to { transform: translate(-26%, 14%) scale(1.12); } }
+@keyframes drift-b { to { transform: translate(30%, -14%) scale(1.15); } }
+
+/* The two neon colours of the sign, behind it on the sign-in screen. */
+.sign-light { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sign-light::before, .sign-light::after { content: ''; position: absolute; width: 120vw; aspect-ratio: 1; border-radius: 50%; }
+.sign-light::before { left: -60vw; top: -40vw; background: radial-gradient(closest-side, rgba(34, 190, 255, 0.26), transparent); animation: drift-b 12s ease-in-out infinite alternate; }
+.sign-light::after { right: -65vw; top: -20vw; background: radial-gradient(closest-side, rgba(178, 60, 255, 0.24), transparent); animation: drift-a 15s ease-in-out infinite alternate; }
+
 /* ── Motion ───────────────────────────────────────────────────────────────── */
 
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes push-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
-@keyframes shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes push-in { from { transform: translateX(100%); } }
+@keyframes island { from { opacity: 0; transform: translateY(-120%) scale(0.7); } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes pop { from { transform: scale(0.6); } }
+@keyframes tick { from { opacity: 0; transform: translateY(7px); } }
+@keyframes shimmer { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(2.8); opacity: 0; } }
 
-.anim-scrim { animation: fade-in 0.2s ease both; }
-.anim-sheet { animation: sheet-up 0.36s cubic-bezier(0.32, 0.72, 0, 1) both; }
-/* 'backwards', not 'both': a transform left behind would trap fixed children. */
-.anim-screen { animation: push-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-.anim-modal { animation: sheet-up 0.36s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+/* 'backwards' everywhere: a transform left behind would trap fixed children. */
+.anim-scrim { animation: fade-in 0.28s ease backwards; }
+.anim-sheet { animation: sheet-up 0.42s var(--ease-drawer) backwards; }
+.anim-screen { animation: push-in 0.42s var(--ease-drawer) backwards; }
+.anim-modal { animation: sheet-up 0.46s var(--ease-drawer) backwards; }
+.anim-island { animation: island 0.42s var(--ease-drawer) backwards; }
+
+/* A screen arrives top to bottom, quickly. Lists that change with a filter only fade. */
+.enter > * { animation: rise 0.36s var(--ease-out) backwards; }
+.enter > *:nth-child(2) { animation-delay: 35ms; }
+.enter > *:nth-child(3) { animation-delay: 70ms; }
+.enter > *:nth-child(4) { animation-delay: 105ms; }
+.enter > *:nth-child(n + 5) { animation-delay: 140ms; }
+.enter > .lazy { animation: fade-in 0.24s ease backwards; }
+
+.grow { transform-origin: 0 50%; animation: grow 0.7s var(--ease-out) backwards; }
+.pop { animation: pop 0.26s var(--ease-pop) backwards; }
+.tick { display: inline-block; animation: tick 0.16s var(--ease-out) backwards; }
 .skeleton { animation: shimmer 1.4s ease-in-out infinite; }
-.live-dot { animation: live-pulse 2.4s ease-in-out infinite; }
+.live-dot { position: relative; }
+.live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: ping 2s var(--ease-out) infinite; }
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* The selected thumb slides; it never jumps. */
+.thumb { transition: transform 0.32s var(--ease-drawer); }
+
+/* What is behind steps back: aside for a deeper screen, down for a task. */
+#root, .layer { transition: transform 0.42s var(--ease-drawer), opacity 0.42s ease, border-radius 0.42s ease; }
+#root:has(~ .layer-push), .layer:has(~ .layer-push) { transform: translateX(-26%); }
+#root:has(~ .layer-push) { opacity: 0.4; }
+#root:has(~ .layer-modal), .layer:has(~ .layer-modal),
+#root:has(~ .scrim), .layer:has(~ .scrim) { transform: scale(0.93); border-radius: 28px; overflow: hidden; }
+.layer:has(~ .layer-modal), .layer:has(~ .scrim) { overflow-y: auto; }
+/* Two layers down is out of sight, or it would show at the rounded corners. */
+#root:has(~ .layer ~ .scrim), #root:has(~ .layer ~ .layer), .layer:has(~ .layer ~ .scrim) { opacity: 0; }
+
+/* A closed layer on its way out: a still picture, nothing inside it replays. */
+.ghost, .ghost * { pointer-events: none !important; }
+.ghost, .ghost *, .ghost *::before, .ghost *::after { animation: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-scrim, .anim-sheet, .anim-screen, .anim-modal { animation: fade-in 0.12s ease backwards; }
-  .skeleton, .live-dot { animation: none; }
-  button, .pressable { transition: none; }
+  .anim-scrim, .anim-sheet, .anim-screen, .anim-modal, .anim-island, .enter > * { animation: fade-in 0.15s ease backwards; animation-delay: 0s !important; }
+  .skeleton, .spin, .grow, .pop, .tick, .live-dot::after,
+  .party-light::before, .party-light::after, .sign-light::before, .sign-light::after { animation: none; }
+  .thumb, #root, .layer, .edge-top h1, button, .pressable { transition: none; }
+  #root, .layer { transform: none !important; }
   .pressable:not(:disabled):active { transform: none; opacity: 0.6; }
 }

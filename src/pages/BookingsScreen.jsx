@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { formatCountdown, formatCurrency, formatRelativeDay, formatTime, needsCall, toDateKey } from '../utils/format'
 import BookingDetailScreen from './BookingDetailScreen'
 import CalendarView from '../components/CalendarView'
-import BookingRow, { BookingState, bookingName, packageWash, partyLine, partyTitle } from '../components/BookingRow'
+import BookingRow, { BookingState, bookingName, partyLight, partyLine, partyTitle } from '../components/BookingRow'
 import Header, { BarButton } from '../components/Header'
 import Icon from '../components/Icon'
 import { Button, Chip, ChipScroller, EmptyState, ErrorState, SearchField, SkeletonList } from '../components/ui'
@@ -171,7 +171,7 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
                 name="refresh"
                 size={22}
                 strokeWidth={2.1}
-                style={{ opacity: isRefreshing ? 0.35 : 1, transition: 'opacity 0.2s' }}
+                className={isRefreshing ? 'spin' : undefined}
               />
             </BarButton>
             {onCreate && (
@@ -183,7 +183,7 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
         }
       />
 
-      <div style={styles.container}>
+      <div className="enter" style={styles.container}>
         <SearchField value={query} onChange={setQuery} placeholder="Name, phone or package" />
 
         <ChipScroller label="Filter bookings" value={filter}>
@@ -262,7 +262,7 @@ export default function BookingsScreen({ refreshKey, pendingBookingId, onConsume
                   </span>
                 )}
               </h2>
-              <div className="cell-list">
+              <div className="cell-list bleed">
                 {group.items.map((booking) =>
                   // In the call list each row gets a one-tap Call beside it.
                   filter === 'needs_call' && booking.customerPhone ? (
@@ -335,7 +335,7 @@ function NextUpCard({ booking, accent, onClick }) {
   const time = formatTime(booking.eventDate)
 
   return (
-    <button type="button" className="pressable" style={{ ...styles.next, background: packageWash(accent) }} onClick={onClick}>
+    <button type="button" className="pressable party-light" style={{ ...styles.next, ...partyLight(accent) }} onClick={onClick}>
       <span style={styles.nextTop}>
         <span style={styles.eyebrow}>
           {live && <span className="live-dot" style={styles.liveDot} aria-hidden="true" />}
@@ -360,7 +360,7 @@ function NextUpCard({ booking, accent, onClick }) {
           aria-valuemax={100}
           aria-valuenow={Math.round(done * 100)}
         >
-          <span style={{ ...styles.trackFill, width: `${done * 100}%` }} />
+          <span className="grow" style={{ ...styles.trackFill, width: `${done * 100}%` }} />
         </span>
       )}
 
@@ -376,15 +376,14 @@ function NextUpCard({ booking, accent, onClick }) {
 }
 
 const styles = {
-  container: { padding: '4px 16px 24px', display: 'flex', flexDirection: 'column', gap: 12 },
+  container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 12 },
 
-  // Full width, so the off-screen containment does not clip the pressed row.
-  day: { margin: '0 -16px', containIntrinsicSize: 'auto 170px' },
-  dayHeader: { display: 'flex', alignItems: 'baseline', gap: 8, padding: '12px 16px 4px' },
+  day: { containIntrinsicSize: 'auto 170px' },
+  dayHeader: { display: 'flex', alignItems: 'baseline', gap: 8, padding: '12px 4px 8px' },
   dayName: { ...font.title3 },
   dayDate: { ...font.subhead },
 
-  callRow: { display: 'flex', alignItems: 'center', paddingRight: 16 },
+  callRow: { display: 'flex', alignItems: 'center', paddingRight: 12 },
   callButton: {
     width: 48,
     height: 48,
@@ -403,7 +402,7 @@ const styles = {
     gap: 2,
     width: '100%',
     textAlign: 'left',
-    padding: 16,
+    padding: 20,
     border: 'none',
     borderRadius: radius.lg,
     color: color.text,

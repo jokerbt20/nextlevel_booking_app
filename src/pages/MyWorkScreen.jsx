@@ -26,7 +26,7 @@ import {
 } from '../lib/staffMk'
 import Header from '../components/Header'
 import Icon from '../components/Icon'
-import { packageWash } from '../components/BookingRow'
+import { partyLight } from '../components/BookingRow'
 import { toast } from '../lib/toast'
 import { useTierColors } from '../lib/tiers'
 import {
@@ -214,7 +214,7 @@ export default function MyWorkScreen() {
     <div>
       <Header title={firstName ? `Здраво, ${firstName}` : 'Моја работа'} />
 
-      <div style={styles.container}>
+      <div className="enter" style={styles.container}>
         {profile?.jobTitle && <p style={styles.jobTitle}>{profile.jobTitle}</p>}
 
         {error && (
@@ -447,7 +447,7 @@ function Birthday({ b, accent, shiftHours, busy, isNext, onTake, onDrop }) {
   return (
     <article style={styles.birthday}>
       {/* When and how big. The next one sits in its package colour. */}
-      <div style={{ ...styles.head, ...(isNext ? { ...styles.headNext, background: packageWash(accent) } : {}) }}>
+      <div className={isNext ? 'party-light' : undefined} style={{ ...styles.head, ...(isNext ? { ...styles.headNext, ...partyLight(accent) } : {}) }}>
         <div style={styles.when}>
           <span style={styles.day}>{start.getDate()}</span>
           <span style={styles.weekday}>{isToday ? 'денес' : WEEKDAYS_SHORT_MK[start.getDay()]}</span>
@@ -609,7 +609,7 @@ function TimeOffList({ profile, onRequest, onWithdraw }) {
         />
       ) : (
         <div>
-          <p style={font.subhead}>
+          <p style={{ ...font.subhead, marginBottom: 12 }}>
             <b style={{ color: color.text }}>{profile.approvedDaysThisYear}</b> одобрени денови оваа година,{' '}
             <b style={{ color: profile.pendingCount > 0 ? color.warning : color.text }}>{profile.pendingCount}</b> чекаат одговор
           </p>
@@ -640,7 +640,7 @@ function TimeOffList({ profile, onRequest, onWithdraw }) {
 }
 
 const styles = {
-  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 },
+  container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 16 },
   jobTitle: { ...font.subhead, marginTop: -8 },
   linkButton: { background: 'none', border: 'none', color: color.primary, fontWeight: 600, padding: '6px 0' },
 
@@ -649,7 +649,7 @@ const styles = {
 
   birthday: { display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 0' },
   head: { display: 'flex', gap: 14 },
-  headNext: { padding: 14, borderRadius: radius.lg },
+  headNext: { padding: 14, borderRadius: radius.md },
   when: { width: 40, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' },
   day: { ...font.title1 },
   weekday: { ...font.footnote, color: color.text },

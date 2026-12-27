@@ -7,7 +7,7 @@ import ReportsScreen from './pages/ReportsScreen'
 import SettingsScreen from './pages/SettingsScreen'
 import MyWorkScreen from './pages/MyWorkScreen'
 import StaffScreen from './pages/StaffScreen'
-import BottomNav from './components/BottomNav'
+import BottomNav, { NAV_SPACE } from './components/BottomNav'
 import Logo from './components/Logo'
 import Toaster from './components/Toaster'
 import { App as CapacitorApp } from '@capacitor/app'
@@ -131,7 +131,7 @@ function AppInner() {
   return (
     <div style={styles.app}>
       <div ref={scroller} style={styles.scroller}>
-        <div style={styles.column}>
+        <div key={activeTab} style={styles.column}>
         {activeTab === TAB.BOOKINGS && (
           <BookingsScreen
             refreshKey={refreshKey}
@@ -180,6 +180,7 @@ function AppInner() {
 function Splash() {
   return (
     <div style={styles.splash} aria-busy="true">
+      <div className="sign-light" aria-hidden="true" />
       <Logo width={148} />
       <p style={font.subhead}>Signing you in…</p>
     </div>
@@ -187,11 +188,27 @@ function Splash() {
 }
 
 const styles = {
-  app: { height: '100%', display: 'flex', flexDirection: 'column', background: color.bg },
-  scroller: { flex: 1, minHeight: 0, overflowY: 'auto' },
-  column: { maxWidth: 720, margin: '0 auto' },
-  offline: { ...font.footnote, color: color.warning, background: color.warningSoft, fontWeight: 600, textAlign: 'center', padding: '8px 16px' },
+  app: { position: 'relative', height: '100%', background: color.bg },
+  scroller: { height: '100%', overflowY: 'auto' },
+  column: { maxWidth: 720, margin: '0 auto', paddingBottom: NAV_SPACE },
+  offline: {
+    ...font.footnote,
+    position: 'absolute',
+    zIndex: 31,
+    left: '50%',
+    bottom: NAV_SPACE,
+    transform: 'translateX(-50%)',
+    width: 'max-content',
+    maxWidth: 'calc(100% - 32px)',
+    color: color.warning,
+    background: '#33240f',
+    borderRadius: 999,
+    fontWeight: 600,
+    textAlign: 'center',
+    padding: '8px 16px',
+  },
   splash: {
+    position: 'relative',
     height: '100%',
     display: 'flex',
     flexDirection: 'column',

@@ -68,6 +68,7 @@ export default function MonthlyBars({ months }) {
               <span style={styles.track}>
                 {costPct > 0 && (
                   <span
+                    className="grow"
                     style={{
                       ...styles.seg,
                       width: `${costPct}%`,
@@ -77,7 +78,7 @@ export default function MonthlyBars({ months }) {
                   />
                 )}
                 {profitPct > 0 && (
-                  <span style={{ ...styles.seg, width: `${profitPct}%`, backgroundColor: 'var(--chart-profit)', backgroundImage: hatch }} />
+                  <span className="grow" style={{ ...styles.seg, width: `${profitPct}%`, backgroundColor: 'var(--chart-profit)', backgroundImage: hatch }} />
                 )}
               </span>
               <span style={styles.line}>

@@ -78,7 +78,7 @@ export default function StaffScreen() {
   return (
     <div>
       <Header title="Staff" />
-      <div style={styles.container}>
+      <div className="enter" style={styles.container}>
         <Segmented options={views} value={view} onChange={setView} />
 
         {view !== 'time-off' && (
@@ -298,6 +298,7 @@ function HoursView({ year, month }) {
                 {target && (
                   <div style={styles.track}>
                     <div
+                      className="grow"
                       style={{ ...styles.fill, width: `${pct}%`, background: over ? color.warning : color.primary }}
                     />
                   </div>
@@ -483,7 +484,7 @@ function TimeOffView({ onCountChange }) {
 }
 
 const styles = {
-  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 },
+  container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 16 },
 
   eventRow: {
     display: 'flex',

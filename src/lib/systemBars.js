@@ -1,15 +1,14 @@
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 
 /**
- * Keeps the clock and battery readable when the phone changes between light and
- * dark while the app is open (sunset, battery saver). Android only sets this at
- * launch, which left white icons on a white bar until the next cold start.
+ * The app is always black, so the clock and battery are always light. Android
+ * resets them when the phone itself switches between light and dark, so they are
+ * set again then.
  */
-export function followSystemTheme() {
+export function keepStatusIconsLight() {
   if (!Capacitor.isNativePlatform()) return
-  const query = window.matchMedia('(prefers-color-scheme: dark)')
-  const apply = () =>
-    SystemBars.setStyle({ style: query.matches ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {})
+  const apply = () => SystemBars.setStyle({ style: SystemBarsStyle.Dark }).catch(() => {})
   apply()
-  query.addEventListener('change', apply)
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply)
+  document.addEventListener('visibilitychange', () => document.hidden || apply())
 }

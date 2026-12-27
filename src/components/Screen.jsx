@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useExit } from '../lib/exit'
 import { color } from '../theme'
 
 /**
@@ -11,9 +13,12 @@ import { color } from '../theme'
  * not be lost to a stray tap on a tab.
  */
 export default function Screen({ kind = 'push', label, level = 1, children }) {
+  const ref = useRef(null)
+  useExit(ref, kind)
   return createPortal(
     <div
-      className={kind === 'modal' ? 'anim-modal' : 'anim-screen'}
+      ref={ref}
+      className={kind === 'modal' ? 'layer layer-modal anim-modal' : 'layer layer-push anim-screen'}
       role="dialog"
       aria-modal="true"
       aria-label={label}

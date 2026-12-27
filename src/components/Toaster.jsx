@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useExit } from '../lib/exit'
 import { onToast } from '../lib/toast'
-import { color, font, radius } from '../theme'
+import { color, font } from '../theme'
 import Icon from './Icon'
 
+/** Short messages drop from the top edge, clear of the buttons being pressed. */
 export default function Toaster() {
   const [item, setItem] = useState(null)
   useEffect(() => onToast(setItem), [])
@@ -13,42 +16,54 @@ export default function Toaster() {
     return () => clearTimeout(t)
   }, [item])
 
-  return (
+  // In <body>, because the page itself moves back when a screen opens over it.
+  return createPortal(
     <div style={styles.wrap} role="status" aria-live="polite">
-      {item && (
-        <button key={item.id} type="button" className="anim-scrim" style={styles.toast} onClick={() => setItem(null)}>
-          <Icon name={item.tone === 'success' ? 'check' : 'exclamation'} size={18} strokeWidth={2.2} />
-          <span style={{ flex: 1, minWidth: 0, whiteSpace: 'pre-line' }}>{item.message}</span>
-        </button>
-      )}
-    </div>
+      {item && <Island key={item.id} item={item} onClose={() => setItem(null)} />}
+    </div>,
+    document.body,
+  )
+}
+
+function Island({ item, onClose }) {
+  const ref = useRef(null)
+  useExit(ref, 'island')
+  const good = item.tone === 'success'
+  return (
+    <button ref={ref} type="button" className="anim-island" style={styles.toast} onClick={onClose}>
+      <Icon name={good ? 'check' : 'exclamation'} size={20} strokeWidth={2.4} style={{ color: good ? color.success : color.warning }} />
+      <span style={{ minWidth: 0, whiteSpace: 'pre-line' }}>{item.message}</span>
+    </button>
   )
 }
 
 const styles = {
   wrap: {
     position: 'fixed',
-    left: 16,
-    right: 16,
-    bottom: 'calc(var(--inset-bottom) + 84px)',
+    left: 12,
+    right: 12,
+    top: 'calc(var(--inset-top) + 6px)',
     zIndex: 200,
-    display: 'flex',
-    justifyContent: 'center',
+    display: 'grid',
+    justifyItems: 'center',
     pointerEvents: 'none',
   },
   toast: {
     ...font.subhead,
+    gridArea: '1 / 1',
     pointerEvents: 'auto',
     display: 'flex',
     alignItems: 'center',
     gap: 10,
     maxWidth: 480,
-    minHeight: 48,
-    padding: '12px 16px',
+    minHeight: 50,
+    padding: '12px 20px 12px 16px',
     border: 'none',
-    borderRadius: radius.md,
-    background: color.text,
-    color: color.bg,
+    borderRadius: 25,
+    background: '#2a2a2d',
+    boxShadow: 'var(--glass-edge), 0 12px 40px rgba(0, 0, 0, 0.7)',
+    color: color.text,
+    fontWeight: 500,
     textAlign: 'left',
   },
 }

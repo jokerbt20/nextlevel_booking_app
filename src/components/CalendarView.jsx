@@ -144,14 +144,14 @@ export default function CalendarView({ bookings, onSelectBooking, onCreateForDat
       </ChipScroller>
 
       {/* Month grid */}
-      <div style={{ marginTop: 16 }}>
+      <div className="card" style={styles.month}>
         <div style={styles.weekRow}>
           {WEEKDAYS.map((w) => (
             <span key={w} style={styles.weekday}>{w}</span>
           ))}
         </div>
 
-        <div style={styles.grid}>
+        <div key={`${viewDate.getFullYear()}-${viewDate.getMonth()}`} className="anim-scrim" style={styles.grid}>
           {cells.map((date, idx) => {
             if (!date) return <div key={idx} style={styles.cell} />
             const key = dateKey(date)
@@ -270,6 +270,7 @@ const styles = {
     color: color.primary,
   },
   todayButton: { minHeight: 48, padding: '0 12px', background: 'none', border: 'none', color: color.primary, fontSize: size.body, fontWeight: 600 },
+  month: { marginTop: 12, padding: '14px 8px 8px' },
   weekRow: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 4 },
   weekday: { ...font.caption, textAlign: 'center', fontWeight: 600 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', rowGap: 2 },
@@ -288,13 +289,13 @@ const styles = {
   // Today is the accent; red is kept for "not confirmed".
   todayNumber: { color: color.primary, fontWeight: 700 },
   selectedNumber: { background: color.text, color: color.bg, fontWeight: 600 },
-  selectedToday: { background: color.primary, color: color.onPrimary, fontWeight: 700 },
+  selectedToday: { background: color.cta, color: color.onPrimary, fontWeight: 700 },
   dotRow: { display: 'flex', alignItems: 'center', gap: 3, height: 6 },
   dot: { width: 6, height: 6, borderRadius: radius.pill },
   dotUnconfirmed: { background: 'transparent', boxShadow: `inset 0 0 0 1.5px ${color.danger}` },
 
-  agenda: { marginTop: 16, paddingTop: 16, borderTop: `1px solid ${color.border}` },
-  agendaHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', paddingBottom: 4 },
+  agenda: { marginTop: 20 },
+  agendaHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0 4px 8px' },
   agendaDate: { ...font.title3 },
   countText: { ...font.subhead },
   emptyDay: { padding: 16 },

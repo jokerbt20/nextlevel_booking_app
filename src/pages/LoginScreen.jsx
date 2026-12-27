@@ -36,8 +36,9 @@ export default function LoginScreen() {
 
   return (
     <div style={styles.container}>
-      <form style={styles.form} onSubmit={handleSubmit} noValidate>
-        <Logo width={132} />
+      <div className="sign-light" aria-hidden="true" />
+      <form className="enter" style={styles.form} onSubmit={handleSubmit} noValidate>
+        <Logo width={168} />
         <h1 style={styles.title}>Sign in</h1>
 
         <Field label="Username">
@@ -85,6 +86,7 @@ export default function LoginScreen() {
 
 const styles = {
   container: {
+    position: 'relative',
     height: '100%',
     overflowY: 'auto',
     display: 'flex',
@@ -92,7 +94,7 @@ const styles = {
     padding: 'calc(var(--inset-top) + 24px) 24px calc(var(--inset-bottom) + 24px)',
   },
   // Auto margins centre it when there is room and let it scroll when the keyboard is up.
-  form: { width: '100%', maxWidth: 380, margin: 'auto', display: 'flex', flexDirection: 'column', gap: 16 },
+  form: { position: 'relative', width: '100%', maxWidth: 380, margin: 'auto', display: 'flex', flexDirection: 'column', gap: 16 },
   title: { ...font.title1, marginTop: 8 },
   password: { position: 'relative' },
   reveal: {

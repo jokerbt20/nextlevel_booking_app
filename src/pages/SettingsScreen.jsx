@@ -29,7 +29,7 @@ export default function SettingsScreen() {
   return (
     <div>
       <Header title="Settings" />
-      <div style={styles.container}>
+      <div className="enter" style={styles.container}>
         <div>
           <p style={styles.name}>{user?.username ?? 'Signed in'}</p>
           {user?.email && <p style={styles.email}>{user.email}</p>}
@@ -93,7 +93,7 @@ function Permission({ label, allowed }) {
 }
 
 const styles = {
-  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 20 },
+  container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 20 },
   name: { ...font.title1, overflowWrap: 'anywhere' },
   email: { ...font.body, overflowWrap: 'anywhere' },
   permission: { display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '10px 0' },

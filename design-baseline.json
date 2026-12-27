@@ -1,6 +1,7 @@
 {
   "tool": "mobile-design-review",
   "version": 1,
+  "note": "Scores describe the earlier design on redesign/party-ledger. The black design has not been re-scored.",
   "date": "2026-12-27",
   "designScore": "A",
   "slopScore": "A",

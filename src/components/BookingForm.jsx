@@ -782,10 +782,9 @@ const styles = {
     position: 'sticky',
     bottom: 0,
     zIndex: 10,
-    background: color.bg,
-    borderTop: `1px solid ${color.border}`,
+    background: 'linear-gradient(transparent, #000 24px)',
     // Some keyboards zero the inset while the gesture bar is still there.
-    padding: '10px 16px max(calc(var(--inset-bottom) + 10px), 24px)',
+    padding: '24px 16px max(calc(var(--inset-bottom) + 10px), 24px)',
   },
   footerRow: { display: 'flex', alignItems: 'center', gap: 16 },
 }

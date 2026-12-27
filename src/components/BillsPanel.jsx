@@ -123,7 +123,7 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
                 onClick={() => togglePaid(b)}
                 style={styles.checkTap}
               >
-                <span style={{ ...styles.check, ...(b.isPaid ? styles.checkOn : {}) }}>
+                <span key={String(b.isPaid)} className={b.isPaid ? 'pop' : undefined} style={{ ...styles.check, ...(b.isPaid ? styles.checkOn : {}) }}>
                   {b.isPaid && <Icon name="check" size={15} strokeWidth={3} />}
                 </span>
               </button>
@@ -131,7 +131,7 @@ export default function BillsPanel({ year, month, onChanged, startAdding = false
                 <span style={{ ...styles.name, ...(b.isPaid ? { color: color.muted } : {}) }}>{b.name}</span>
                 <span style={font.footnote}>
                   {categoryLabel(b.category)}
-                  {b.dueDay ? `, due on day ${b.dueDay}` : ''}
+                  {b.dueDay ? `, due\u00a0on\u00a0day\u00a0${b.dueDay}` : ''}
                 </span>
               </span>
               {b.isOverdue ? (
@@ -265,7 +265,7 @@ function AddBillForm({ year, month, onCancel, onAdded }) {
       </Field>
 
       <button type="button" style={styles.paidToggle} onClick={() => setIsPaid((v) => !v)} aria-pressed={isPaid}>
-        <span style={{ ...styles.check, ...(isPaid ? styles.checkOn : {}) }}>
+        <span key={String(isPaid)} className={isPaid ? 'pop' : undefined} style={{ ...styles.check, ...(isPaid ? styles.checkOn : {}) }}>
           {isPaid && <Icon name="check" size={15} strokeWidth={3} />}
         </span>
         Already paid
@@ -287,7 +287,7 @@ function AddBillForm({ year, month, onCancel, onAdded }) {
 
 const styles = {
   empty: { padding: '4px 0' },
-  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 60 },
+  row: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 60, padding: '8px 0' },
   // The target is the full 48 even though the circle drawn in it is smaller.
   checkTap: { width: 48, height: 48, margin: '0 -6px 0 -11px', padding: 0, background: 'none', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   check: {

@@ -14,9 +14,8 @@ const UNCONFIRMED = `repeating-linear-gradient(135deg, ${color.danger} 0 3px, ${
 /** The bar beside a party: its package colour, or red stripes until it is confirmed. */
 export const partyBar = (accent, confirmed) => (confirmed ? accent || color.faint : UNCONFIRMED)
 
-/** The panel behind the one party in focus, in its package colour. */
-export const packageWash = (accent) =>
-  `color-mix(in srgb, ${accent || 'var(--label-3)'} var(--package-wash), var(--bg))`
+/** For `className="party-light"`: the one party in focus, lit in its package colour. */
+export const partyLight = (accent) => ({ '--glow': accent || '#8e8e93' })
 
 /** "PRO · 18 kids · 10 adults · 3 girls" */
 export function partyLine(b) {
@@ -29,7 +28,7 @@ export function partyLine(b) {
     .filter(Boolean)
     // A number never wraps away from what it counts.
     .map((part) => part.replace(/ /g, '\u00a0'))
-    .join(' · ')
+    .join('\u00a0· ')
 }
 
 /**
@@ -84,17 +83,17 @@ const styles = {
     alignItems: 'stretch',
     gap: 10,
     width: '100%',
-    minHeight: 64,
-    padding: '10px 16px',
+    minHeight: 68,
+    padding: '12px 14px',
     background: 'transparent',
     border: 'none',
     textAlign: 'left',
     color: color.text,
   },
-  time: { width: 42, flexShrink: 0, fontSize: size.callout, lineHeight: '20px', fontWeight: 600 },
+  time: { minWidth: 42, flexShrink: 0, fontSize: size.callout, lineHeight: '20px', fontWeight: 600 },
   bar: { width: 4, borderRadius: radius.pill, flexShrink: 0 },
   body: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 },
-  name: { ...font.headline, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  name: { ...font.headline, overflowWrap: 'break-word' },
   meta: { ...font.footnote },
   end: { flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 },
   price: { fontSize: size.callout, lineHeight: '20px', fontWeight: 600 },

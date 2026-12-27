@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { color, font } from '../theme'
+import { color, font, radius } from '../theme'
 import Icon from './Icon'
 
 /**
- * The top bar: title on the left, actions on the right, one row. It stays put
- * and gains a hairline once something has scrolled under it.
+ * The top bar: title on the left, actions on the right in one glass capsule.
+ * Once something scrolls under it, the large title shrinks and the content
+ * fades out behind it.
  *
  * Tab screens get the large title. Screens opened from another screen get a
  * back arrow (`onBack`) or, for a task you can abandon, a cross (`onClose`).
@@ -23,25 +24,25 @@ export default function Header({ title, onBack, backLabel = 'Back', onClose, clo
   return (
     <>
       <div ref={sentinel} style={styles.sentinel} aria-hidden="true" />
-      <header style={{ ...styles.bar, borderBottom: `1px solid ${scrolled ? 'var(--separator)' : 'transparent'}` }}>
+      <header className="edge-top" data-scrolled={scrolled} style={styles.bar}>
         {onBack && (
-          <button type="button" onClick={onBack} style={styles.lead} aria-label={`Back to ${backLabel}`}>
-            <Icon name="chevronLeft" size={24} strokeWidth={2.2} />
+          <button type="button" onClick={onBack} className="glass pressable" style={styles.lead} aria-label={`Back to ${backLabel}`}>
+            <Icon name="chevronLeft" size={22} strokeWidth={2.4} />
           </button>
         )}
         {onClose && (
-          <button type="button" onClick={onClose} style={styles.lead} aria-label={closeLabel}>
-            <Icon name="xmark" size={22} strokeWidth={2.2} />
+          <button type="button" onClick={onClose} className="glass pressable" style={styles.lead} aria-label={closeLabel}>
+            <Icon name="xmark" size={20} strokeWidth={2.4} />
           </button>
         )}
-        <h1 style={isRoot ? styles.rootTitle : styles.title}>{title}</h1>
-        <div style={styles.actions}>{right}</div>
+        <h1 data-root={isRoot || undefined} style={isRoot ? styles.rootTitle : styles.title}>{title}</h1>
+        {right && <div className="glass" style={styles.actions}>{right}</div>}
       </header>
     </>
   )
 }
 
-/** A text or icon button for the top bar, tinted with the accent. */
+/** A text or icon button for the top bar. */
 export function BarButton({ children, label, ...rest }) {
   return (
     <button type="button" aria-label={label} style={styles.barButton} {...rest}>
@@ -59,35 +60,35 @@ const styles = {
     flexShrink: 0,
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 'calc(var(--inset-top) + 56px)',
-    padding: 'var(--inset-top) 6px 0 6px',
-    background: color.bg,
+    gap: 12,
+    minHeight: 'calc(var(--inset-top) + 64px)',
+    padding: 'var(--inset-top) 16px 0',
   },
-  rootTitle: { ...font.title1, flex: 1, minWidth: 0, paddingLeft: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rootTitle: { ...font.title1, fontSize: 30, lineHeight: '40px', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   title: { ...font.title3, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   lead: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     flexShrink: 0,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: 'none',
     border: 'none',
+    borderRadius: radius.pill,
     color: color.text,
   },
-  actions: { display: 'flex', alignItems: 'center', flexShrink: 0 },
+  actions: { display: 'flex', alignItems: 'center', flexShrink: 0, borderRadius: radius.pill, padding: '0 2px' },
   barButton: {
-    minHeight: 48,
-    minWidth: 48,
+    minHeight: 46,
+    minWidth: 44,
     padding: '0 10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     background: 'none',
     border: 'none',
-    color: color.primary,
+    borderRadius: radius.pill,
+    color: color.text,
     fontSize: font.headline.fontSize,
     fontWeight: 600,
   },

@@ -106,7 +106,7 @@ export function Bar({ pct, fill, height = 8 }) {
   const w = Math.max(0, Math.min(100, pct || 0))
   return (
     <div style={{ ...styles.track, height }}>
-      <span style={{ display: 'block', width: `${w}%`, height: '100%', background: fill, borderRadius: radius.pill }} />
+      <span className="grow" style={{ display: 'block', width: `${w}%`, height: '100%', background: fill, borderRadius: radius.pill }} />
     </div>
   )
 }

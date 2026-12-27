@@ -2,6 +2,7 @@
   "appId": "mk.nextlevel.bookings",
   "appName": "NextLevel Bookings",
   "webDir": "dist",
+  "backgroundColor": "#000000",
   "plugins": {
     "CapacitorHttp": {
       "enabled": true

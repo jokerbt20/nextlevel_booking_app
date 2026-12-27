@@ -144,7 +144,7 @@ const styles = {
     justifyContent: 'center',
     gap: 8,
     minHeight: 44,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     background: color.surfaceMuted,
     color: color.text,
     fontSize: size.callout,

@@ -53,7 +53,7 @@ export default function ReportsScreen() {
           </BarButton>
         }
       />
-      <div style={styles.container}>
+      <div className="enter" style={styles.container}>
         <Segmented options={TABS} value={tab} onChange={setTab} />
 
         {low?.length > 0 && tab !== 'stock' && (
@@ -520,7 +520,7 @@ function ProductsTab({ period }) {
 }
 
 const styles = {
-  container: { padding: '4px 16px 32px', display: 'flex', flexDirection: 'column', gap: 16 },
+  container: { padding: '4px 16px 0', display: 'flex', flexDirection: 'column', gap: 16 },
   stack: { display: 'flex', flexDirection: 'column', gap: 20 },
 
   low: {
@@ -531,7 +531,7 @@ const styles = {
     minHeight: 60,
     padding: '10px 14px',
     border: 'none',
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     background: color.warningSoft,
     color: color.text,
     textAlign: 'left',

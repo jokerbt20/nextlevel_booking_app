@@ -1,9 +1,10 @@
 // Design tokens. The decisions behind them are in MOBILE-DESIGN.md.
 //
-// Colours resolve to CSS custom properties defined in styles.css, so the whole
-// app follows the system light/dark appearance without any screen knowing.
+// Colours resolve to CSS custom properties defined in styles.css, so the
+// whole look is decided there and no screen knows about it.
 export const color = {
-  bg: 'var(--bg)', // the page
+  bg: 'var(--bg)', // the page: black
+  card: 'var(--card)', // a group of rows on the page
   surface: 'var(--surface)', // sheets, and anything that floats over the page
   surfaceMuted: 'var(--fill)', // wells: fields, tracks, selected thumbs' groove
   border: 'var(--separator)',
@@ -13,6 +14,7 @@ export const color = {
   primary: 'var(--accent)',
   primaryDark: 'var(--accent-ink)',
   primarySoft: 'var(--accent-soft)',
+  cta: 'var(--cta)', // the one main action on a screen: white
   onPrimary: 'var(--on-tint)', // text on any solid accent/status colour
 
   // Status. Green = settled, orange = someone must act, red = wrong or final.
@@ -31,21 +33,18 @@ export const color = {
   slateSoft: 'var(--fill)',
 }
 
-export const radius = { sm: 8, md: 12, lg: 16, xl: 16, pill: 999 }
-
-// Only things that float over the page cast a shadow.
-export const shadow = { lg: 'var(--shadow-lg)' }
+export const radius = { sm: 9, md: 14, lg: 22, xl: 30, pill: 999 }
 
 // Seven sizes, and nothing outside them.
-export const size = { caption: 12, small: 13, callout: 14, body: 15, title: 17, heading: 22, display: 32 }
+export const size = { caption: 12, small: 13, callout: 14, body: 16, title: 19, heading: 28, display: 40 }
 
 export const font = {
-  display: { fontSize: size.display, lineHeight: '38px', fontWeight: 700, letterSpacing: '-0.02em', color: color.text },
-  title1: { fontSize: size.heading, lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', color: color.text },
-  title2: { fontSize: size.title, lineHeight: '23px', fontWeight: 700, color: color.text },
-  title3: { fontSize: size.title, lineHeight: '23px', fontWeight: 600, color: color.text },
-  headline: { fontSize: size.body, lineHeight: '20px', fontWeight: 600, color: color.text },
-  body: { fontSize: size.body, lineHeight: '21px', color: color.text },
+  display: { fontSize: size.display, lineHeight: '46px', fontWeight: 700, letterSpacing: '-0.035em', color: color.text },
+  title1: { fontSize: size.heading, lineHeight: '34px', fontWeight: 700, letterSpacing: '-0.028em', color: color.text },
+  title2: { fontSize: size.title, lineHeight: '25px', fontWeight: 700, letterSpacing: '-0.02em', color: color.text },
+  title3: { fontSize: size.title, lineHeight: '25px', fontWeight: 650, letterSpacing: '-0.02em', color: color.text },
+  headline: { fontSize: size.body, lineHeight: '22px', fontWeight: 600, color: color.text },
+  body: { fontSize: size.body, lineHeight: '22px', color: color.text },
   subhead: { fontSize: size.callout, lineHeight: '19px', color: color.muted },
   footnote: { fontSize: size.small, lineHeight: '18px', color: color.muted },
   caption: { fontSize: size.caption, lineHeight: '16px', color: color.muted },

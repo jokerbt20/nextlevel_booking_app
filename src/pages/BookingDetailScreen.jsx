@@ -22,7 +22,7 @@ import {
 import Header, { BarButton } from '../components/Header'
 import Icon from '../components/Icon'
 import Screen from '../components/Screen'
-import { BookingState, packageWash, partyTitle } from '../components/BookingRow'
+import { BookingState, partyLight, partyTitle } from '../components/BookingRow'
 import { toast } from '../lib/toast'
 import EditBookingScreen from './EditBookingScreen'
 import ConsumptionScreen from './ConsumptionScreen'
@@ -176,7 +176,7 @@ export default function BookingDetailScreen({ bookingId, onBack, onChanged }) {
 
       <div style={styles.container}>
         {/* Whose party, when, and how big: what the screen is opened to find out. */}
-        <div style={{ ...styles.hero, background: packageWash(tierColor(booking.tierId)) }}>
+        <div className="party-light" style={{ ...styles.hero, ...partyLight(tierColor(booking.tierId)) }}>
           <h2 style={styles.heroTitle}>{booking.kidName ? partyTitle(booking) : 'Birthday party'}</h2>
           <p style={styles.heroWhen}>
             {formatLongDate(booking.eventDate)}
@@ -521,7 +521,7 @@ function QuickAction({ icon, label, href }) {
 const styles = {
   container: { padding: '4px 16px calc(var(--inset-bottom) + 32px)', display: 'flex', flexDirection: 'column', gap: 20 },
 
-  hero: { padding: 16, borderRadius: radius.lg },
+  hero: { padding: 20, borderRadius: radius.lg },
   heroTitle: { ...font.title1, overflowWrap: 'anywhere' },
   heroWhen: { ...font.body, marginTop: 2 },
   heroFacts: { display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 12, ...font.headline },
@@ -534,9 +534,9 @@ const styles = {
     justifyContent: 'center',
     gap: 8,
     minHeight: 48,
-    borderRadius: radius.md,
-    background: color.primarySoft,
-    color: color.primaryDark,
+    borderRadius: radius.pill,
+    background: color.surfaceMuted,
+    color: color.text,
     fontSize: size.callout,
     fontWeight: 600,
   },
