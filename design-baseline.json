@@ -1,0 +1,273 @@
+{
+  "tool": "mobile-design-review",
+  "version": 1,
+  "date": "2026-12-27",
+  "designScore": "C+",
+  "slopScore": "A-",
+  "designMean": 2.3,
+  "slopMean": 3.4,
+  "categories": {
+    "navigation": "C+",
+    "anatomy": "C",
+    "typography": "B",
+    "color": "D",
+    "surfaces": "C",
+    "states": "C",
+    "interaction": "C+",
+    "forms": "D",
+    "performance": "A-",
+    "copy": "B"
+  },
+  "findings": [
+    {
+      "id": "FINDING-001",
+      "impact": "high",
+      "category": "navigation",
+      "summary": "Going back from a booking loses your place: list jumps to the top, calendar resets to this month",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-002",
+      "impact": "medium",
+      "category": "navigation",
+      "summary": "Tab bar stays over the edit form; one tap on a tab silently discards the edit",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-003",
+      "impact": "medium",
+      "category": "anatomy",
+      "tell": 7,
+      "summary": "Floating capsule tab bar covers rows; content shows above and below it",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-004",
+      "impact": "medium",
+      "category": "anatomy",
+      "summary": "Title and actions take two rows (about 100px empty); header line appears when nothing is scrolled",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-005",
+      "impact": "medium",
+      "category": "anatomy",
+      "summary": "Staff > Crew opens on the 1st of the month; today's parties sit below every past one",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-006",
+      "impact": "medium",
+      "category": "anatomy",
+      "summary": "Booking detail repeats facts three times and hides Order Food, Drinks and Reschedule at the bottom",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-007",
+      "impact": "medium",
+      "category": "typography",
+      "summary": "13 different text sizes set by hand instead of from the type scale",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-008",
+      "impact": "medium",
+      "category": "typography",
+      "summary": "36 labels at 10-11px, below a readable minimum on a phone",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-009",
+      "impact": "high",
+      "category": "color",
+      "summary": "White text on package and staff colours is unreadable (2.0:1, needs 4.5:1)",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-010",
+      "impact": "high",
+      "category": "color",
+      "summary": "Clock and battery icons vanish when the phone switches light/dark while the app is open",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-011",
+      "impact": "medium",
+      "category": "color",
+      "tell": 2,
+      "summary": "Five headline gradients and a separate colour per report tab; no single accent",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-012",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 3,
+      "summary": "Every screen is a stack of white rounded cards on grey",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-013",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 4,
+      "summary": "Coloured icon squares lead almost every row and panel",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-014",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 10,
+      "summary": "Up to five coloured pills on every booking row",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-015",
+      "impact": "medium",
+      "category": "surfaces",
+      "tell": 8,
+      "summary": "Three equal stat cards open Staff, Hours and Stock",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-016",
+      "impact": "high",
+      "category": "states",
+      "summary": "Opening the app without signal signs the user out and deletes the saved session",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-017",
+      "impact": "medium",
+      "category": "states",
+      "tell": 38,
+      "summary": "No offline message; raw technical errors such as 'Failed to fetch' are shown",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-018",
+      "impact": "medium",
+      "category": "states",
+      "tell": 32,
+      "summary": "Failures appear as blocking system alerts",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-019",
+      "impact": "medium",
+      "category": "interaction",
+      "tell": 19,
+      "summary": "Steppers, segments and chips are 32-36px high, below the 44px touch minimum",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-020",
+      "impact": "medium",
+      "category": "interaction",
+      "tell": 40,
+      "summary": "Money counts up from zero and every report card animates in, so figures are briefly wrong",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-021",
+      "impact": "medium",
+      "category": "interaction",
+      "summary": "The selected report period is scrolled off the screen edge",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-022",
+      "impact": "high",
+      "category": "forms",
+      "summary": "Create Booking with missing fields appears to do nothing: errors are 1,450px off screen",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-023",
+      "impact": "medium",
+      "category": "forms",
+      "summary": "Save button and running total only exist at the very end of a long form",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-024",
+      "impact": "medium",
+      "category": "forms",
+      "summary": "Cancel or back throws away a half-typed booking without asking",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-025",
+      "impact": "medium",
+      "category": "forms",
+      "summary": "Field labels are not connected to their inputs, so tapping a label or using a screen reader fails",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-026",
+      "impact": "medium",
+      "category": "forms",
+      "summary": "Add expense opens the bills list with the form hidden below it",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-027",
+      "impact": "medium",
+      "category": "performance",
+      "tell": 13,
+      "summary": "All finished bookings (189) are laid out at once, each with its own gradient",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-028",
+      "impact": "medium",
+      "category": "copy",
+      "summary": "Weekend count on Staff > Hours is blank: the app reads a field the server does not send",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-029",
+      "impact": "medium",
+      "category": "copy",
+      "tell": 33,
+      "summary": "'-0 MKD' in month details; long dash-joined explanations throughout",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-030",
+      "impact": "polish",
+      "category": "color",
+      "summary": "Profit is orange in the monthly chart but green everywhere else",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-031",
+      "impact": "polish",
+      "category": "copy",
+      "summary": "Staff screen is Macedonian but its tab labels are English",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-032",
+      "impact": "polish",
+      "category": "navigation",
+      "tell": 25,
+      "summary": "Settings holds a tab of its own (proposal only, needs approval)",
+      "status": "open"
+    },
+    {
+      "id": "FINDING-033",
+      "impact": "polish",
+      "category": "color",
+      "summary": "The launcher icon has a fake transparency checkerboard baked into the image",
+      "status": "open"
+    }
+  ],
+  "unverified": [
+    "scroll performance on a real phone",
+    "actual saves to the server (writes were blocked during testing)",
+    "TalkBack screen reader",
+    "notification taps"
+  ]
+}
